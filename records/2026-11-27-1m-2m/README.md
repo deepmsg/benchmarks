@@ -34,6 +34,13 @@ Sustained: Java ≈ 1.43M, C++ ≈ 1.70M, Rust ≈ 1.95M msg/s.
   noise floor for any single number here.
 - 10 s measurement windows. The 2026-11-25 round used 30 s and recorded that
   its own 1.9–2.0M "clean" cells were bursts served from the page cache.
+- **The machines are Spot, and capacity changes at every boot.** The same
+  `1M x 10 s` cell measured 1.0M msg/s in the afternoon session and 0.75M in
+  the evening one; a later 30 s cell at the same rate measured 0.71M. That
+  withdrew an earlier reading of these numbers as a "30 s window" effect: the
+  cells that failed were simply the ones run soon after a boot. Every figure
+  here is relative to this session's own baseline, and a session should open
+  with a calibration cell before anyone reads absolutes from it.
 - The Java arm is the reference harness's shape (archive inside the node JVM,
   media driver in its own JVM); cpp and rust are four native processes. This is
   a comparison of harness shapes, not of three implementations' best forms.
