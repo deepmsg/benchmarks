@@ -39,8 +39,13 @@ DATA_DISK=${DATA_DISK:-vdb}
 RATES=${RATES:-"1000K 1200K 1450K 1750K 2000K"}
 ARMS=${ARMS:-"ref cpp cpp-nopin rust"}
 ROUNDS=${ROUNDS:-3}
-ITERATIONS=${ITERATIONS:-30}
-WARMUP=${WARMUP:-5}
+# ★ Capture the caller's intent before sourcing the env: c6-rust.env exports
+# the grid's own ITERATIONS=20, and a plain `ITERATIONS=${ITERATIONS:-30}`
+# written before the source is silently overwritten by it (2026-11-27: the
+# first launch of this script ran 20 s cells while printing 30 in its own
+# design line — the same bug the sweep script had).
+ITERATIONS_OVERRIDE=${ITERATIONS:-}
+WARMUP_OVERRIDE=${WARMUP:-}
 WARMUP_RATE=${WARMUP_RATE:-25K}
 DISCARD_CELLS=${DISCARD_CELLS:-2}
 CONFIRM_RATES=${CONFIRM_RATES:-"1750K 2000K"}
@@ -50,6 +55,8 @@ CONFIRM_ITERATIONS=${CONFIRM_ITERATIONS:-60}
 cd "$ROOT" || exit 1
 # shellcheck disable=SC1090
 source "$ROOT/c6-rust.env"
+ITERATIONS=${ITERATIONS_OVERRIDE:-30}
+WARMUP=${WARMUP_OVERRIDE:-5}
 
 mkdir -p "$ROOT/logs" "$ROOT/results/matrix"
 LOG="$ROOT/logs/matrix.out"
