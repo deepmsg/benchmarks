@@ -15,6 +15,10 @@ client in every cell; only the server implementation changes.
 | `logs/sweep3-<rate>-<arm>.log` | the client's own log for that cell |
 | `logs/sweep3-aborted.csv` | the first attempt's two cells, kept because they are the cold-start evidence: the same 1M cell that booked 7.1M/10M at p50 1.9 s here booked 10M/10M at 268 µs four cells later |
 
+**Read `USABILITY.md` before quoting any number here**: it says which claims
+survive (the Java plateau, the Rust cell booked whole at 1.9M, the ordering)
+and which do not (any absolute ceiling, any cross-session comparison).
+
 ## The shape in one table (p50 µs; the ceiling is where booking stops)
 
 | rate | Java | C++ | Rust |
