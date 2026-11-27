@@ -143,9 +143,13 @@ driver_properties()
   emit_key aeron.network.publication.max.messages.per.send 2
   emit_key aeron.receiver.io.vector.capacity 2
   emit_key aeron.sender.io.vector.capacity 2
-  emit_key_if_set aeron.conductor.cpu.affinity "$(cell_prop driver_conductor_cpu)"
-  emit_key_if_set aeron.sender.cpu.affinity "$(cell_prop driver_sender_cpu)"
-  emit_key_if_set aeron.receiver.cpu.affinity "$(cell_prop driver_receiver_cpu)"
+  # `pin=0`: the driver gets no affinities at all (see the cpp translation).
+  if pin_enabled
+  then
+    emit_key_if_set aeron.conductor.cpu.affinity "$(cell_prop driver_conductor_cpu)"
+    emit_key_if_set aeron.sender.cpu.affinity "$(cell_prop driver_sender_cpu)"
+    emit_key_if_set aeron.receiver.cpu.affinity "$(cell_prop driver_receiver_cpu)"
+  fi
 }
 
 case "${mode}" in

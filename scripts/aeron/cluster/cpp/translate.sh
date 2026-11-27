@@ -168,9 +168,17 @@ node_defines()
   emit aeron.network.publication.max.messages.per.send 2
   emit aeron.receiver.io.vector.capacity 2
   emit aeron.sender.io.vector.capacity 2
-  emit_if_set aeron.conductor.cpu.affinity "$(cell_prop driver_conductor_cpu)"
-  emit_if_set aeron.sender.cpu.affinity "$(cell_prop driver_sender_cpu)"
-  emit_if_set aeron.receiver.cpu.affinity "$(cell_prop driver_receiver_cpu)"
+  # `pin=0`: the driver gets no affinities at all, so the A/B measures the
+  # scheduler's placement against the cell's. (This build's driver does not
+  # read these three names — only the archive reads `*.cpu.affinity` — so the
+  # pin that matters for C++ is `pin_tid_by_name` in launch.sh; the properties
+  # are kept because the reference's C driver does read them.)
+  if pin_enabled
+  then
+    emit_if_set aeron.conductor.cpu.affinity "$(cell_prop driver_conductor_cpu)"
+    emit_if_set aeron.sender.cpu.affinity "$(cell_prop driver_sender_cpu)"
+    emit_if_set aeron.receiver.cpu.affinity "$(cell_prop driver_receiver_cpu)"
+  fi
 }
 
 container_defines()

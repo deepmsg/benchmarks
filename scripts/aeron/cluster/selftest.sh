@@ -154,6 +154,7 @@ archive_id=23
 control=aeron:ipc
 service=echo
 service_count=1
+pin=0
 service_id=0
 sync_archive=0
 sync_cluster=0
@@ -220,6 +221,12 @@ grep -qx -- '-Daeron.archive.local.control.stream.id=110' <<<"${rust_node}" || f
 grep -qx -- '-Daeron.archive.local.control.channel=aeron:ipc?term-length=64k' <<<"${rust_node}" || fail "rust node: archive local control channel"
 rust_driver=$("${ROOT}/rust/translate.sh" driver "${tmp}/rust-cell")
 grep -qx 'aeron.threading.mode=DEDICATED' <<<"${rust_driver}" || fail "rust driver: DEDICATED"
+# The selftest's cells carry `pin=0` (stub agents have no named threads), so
+# the driver must be given no affinities: that is the A/B switch's whole job.
+if grep -q 'cpu.affinity' <<<"${rust_driver}"
+then
+  fail "rust driver: affinities emitted for a pin=0 cell"
+fi
 pass "translations"
 
 # ---- cell directory -------------------------------------------------------

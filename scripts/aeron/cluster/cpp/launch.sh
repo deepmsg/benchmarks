@@ -88,6 +88,19 @@ do_start()
   require_alive "deepmsg-cluster-node" "${LAST_PID}"
   local node_pid=${LAST_PID}
 
+  # The embedded driver's three agents live in this process and name their
+  # threads from the agent role (`agent_runner.h`, `pthread_setname_np`), so
+  # they are pinned by name like the archive's. Until 2026-11-27 they were not
+  # pinned at all: that batch's C++ numbers are an unpinned reading, and the
+  # 2026-11-25 round left "does pinning cost C++ UDP" unanswered (~1.42M pinned
+  # against 1.70M unpinned). `pin=0` in the cell turns all of this off.
+  if [[ "${driver_mode}" == "embedded" ]]
+  then
+    pin_tid_by_name "${node_pid}" "conductor" "$(cell_prop driver_conductor_cpu)"
+    pin_tid_by_name "${node_pid}" "sender" "$(cell_prop driver_sender_cpu)"
+    pin_tid_by_name "${node_pid}" "receiver" "$(cell_prop driver_receiver_cpu)"
+  fi
+
   pin_tid_by_name "${node_pid}" "archive-conduct" "$(cell_prop archive_conductor_cpu)"
   pin_tid_by_name "${node_pid}" "archive-recorde" "$(cell_prop archive_recorder_cpu)"
   pin_tid_by_name "${node_pid}" "archive-replaye" "$(cell_prop archive_replayer_cpu)"

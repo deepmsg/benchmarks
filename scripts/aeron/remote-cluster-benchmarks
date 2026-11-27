@@ -328,6 +328,7 @@ control=${control_channel}
 service=${cluster_service}
 service_count=1
 service_id=0
+pin=${DEEPMSG_PIN:-1}
 sync_archive=${fsync}
 sync_cluster=${!cluster_sync_var:-0}
 mtu=${mtu}

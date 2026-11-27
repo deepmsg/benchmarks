@@ -100,6 +100,16 @@ record_pid()
   echo "${pid}" >>"${PIDS_FILE}"
 }
 
+# `pin` in cell.properties: `0` turns every pin off — the threads, the taskset
+# on a single-agent process, and the affinities the driver is given. It exists
+# because "is pinning worth anything for this stack" is a question with an A/B
+# answer, and the 2026-11-25 round left it open for C++ UDP (pinned ~1.42M
+# against an unpinned 1.70M).
+pin_enabled()
+{
+  [[ "$(cell_prop pin 1)" != "0" ]]
+}
+
 # start_bg <log> <cpuset-or-empty> <command...>
 # The cpuset is for a single-threaded agent (the container); multi-agent
 # processes are pinned by name with pin_tid_by_name after they start.
@@ -108,7 +118,7 @@ start_bg()
   local logfile=${1}
   local cpuset=${2}
   shift 2
-  if [[ -n "${cpuset}" ]]
+  if [[ -n "${cpuset}" ]] && pin_enabled
   then
     taskset -c "${cpuset}" "$@" >>"${logfile}" 2>&1 &
   else
@@ -177,6 +187,7 @@ pin_tid_by_name()
   local name=${2}
   local cpu=${3}
   local attempts=${4:-${PIN_ATTEMPTS:-100}}
+  pin_enabled || return 0
   [[ -n "${cpu}" ]] || return 0
   local tid=""
   local _ attempt
