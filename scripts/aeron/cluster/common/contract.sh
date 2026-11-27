@@ -38,15 +38,22 @@ die()
 #
 # `DEEPMSG_CACHE_DROP=0` turns it off for a caller that is not measuring — the
 # selftest, whose cells are stubs on a developer's machine.
+# Two independent switches, because they ask different questions:
+#   DEEPMSG_DROP_CACHES=0   <- the start state (cold page cache)
+#   DEEPMSG_FSTRIM=0        <- whether per-cell TRIM costs the cloud disk
+#   DEEPMSG_CACHE_DROP=0    <- both, for a caller that is not measuring
 drop_caches_and_trim()
 {
   [[ "${DEEPMSG_CACHE_DROP:-1}" == "0" ]] && return 0
-  sync
-  if ! echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+  if [[ "$(cell_prop drop_caches 1)" != "0" ]]
   then
-    log "could not drop caches (not root, or /proc not writable); the cell starts warm"
+    sync
+    if ! echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+    then
+      log "could not drop caches (not root, or /proc not writable); the cell starts warm"
+    fi
   fi
-  fstrim --all >/dev/null 2>&1 || true
+  [[ "$(cell_prop fstrim 1)" == "0" ]] || fstrim --all >/dev/null 2>&1 || true
 }
 
 log()
