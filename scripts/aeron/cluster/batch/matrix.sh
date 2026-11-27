@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+##
+## The knee matrix for the C6 cluster batch (run on ctrl).
+##
+##   bash matrix.sh
+##
+## Design (2026-11-27 review, Carbon Q1 + this session's additions):
+##
+##   matrix      : 4 rates x 4 arms x 3 rounds, 30 s cells, Latin rotation
+##                 rates 1.0M / 1.45M / 1.75M / 2.0M  -- the four knees:
+##                 the healthy baseline, the Java knee, the C++ knee, the top
+##                 arms   ref / cpp / cpp-nopin / rust
+##                 `cpp-nopin` is the same binary with DEEPMSG_PIN=0: the cell
+##                 says `pin=0`, so no thread, taskset or driver affinity is
+##                 applied. It is the 2026-11-25 open question ("does pinning
+##                 cost C++ UDP anything") asked inside one session.
+##   discard     : 2 cells, run before anything and recorded nowhere
+##   confirm     : 1.75M and 2.0M x 3 arms at 60 s, one round
+##                 60 s pushes 15-17 GiB per member past the dirty_ratio (12
+##                 GiB) threshold, so the cell runs against writeback; the 30 s
+##                 cells stop at the background threshold (6 GiB).
+##
+## Every cell records the leader's data-disk writes (`/proc/diskstats`), so a
+## cell that drops at 60 s can be told apart: cluster, or the archive's copy.
+##
+## Rerun-safe: (rate, arm, round) already in the CSV is skipped.
+##
+## ■ Prerequisite: the launcher writes `pin` into cell.properties
+##   (`remote-cluster-benchmarks`), and cpp/rust translate + launch honour it.
+
+set -uo pipefail
+
+ROOT=${ROOT:-/root/c6-cluster-bench-2026-11-27}
+BENCH=/opt/deepmsg-test/bench-1.54.2/scripts/aeron/remote-cluster-benchmarks
+CSV=$ROOT/logs/matrix.csv
+DATA_DISK=${DATA_DISK:-vdb}
+
+RATES=${RATES:-"1000K 1450K 1750K 2000K"}
+ARMS=${ARMS:-"ref cpp cpp-nopin rust"}
+ROUNDS=${ROUNDS:-3}
+ITERATIONS=${ITERATIONS:-30}
+WARMUP=${WARMUP:-5}
+WARMUP_RATE=${WARMUP_RATE:-25K}
+DISCARD_CELLS=${DISCARD_CELLS:-2}
+CONFIRM_RATES=${CONFIRM_RATES:-"1750K 2000K"}
+CONFIRM_ARMS=${CONFIRM_ARMS:-"ref cpp rust"}
+CONFIRM_ITERATIONS=${CONFIRM_ITERATIONS:-60}
+
+cd "$ROOT" || exit 1
+# shellcheck disable=SC1090
+source "$ROOT/c6-rust.env"
+
+mkdir -p "$ROOT/logs" "$ROOT/results/matrix"
+LOG="$ROOT/logs/matrix.out"
+exec > >(tee -a "$LOG") 2>&1
+
+note() { echo "--- $*"; }
+stamp() { date +%H:%M:%S; }
+
+nodes()
+{
+  local n v
+  for ((n = 0; n < CLUSTER_SIZE; n++))
+  do
+    v=SSH_CLUSTER_NODE${n}
+    echo "${!v}"
+  done
+}
+
+LEADER=$(nodes | head -1)
+
+cleanup()
+{
+  local ip
+  for ip in $(nodes) "$SSH_CLIENT_NODE"
+  do
+    ssh -i "$SSH_KEY_FILE" -o BatchMode=yes "root@${ip}" '
+      pkill -TERM -f "[d]eepmsg-(driver|archive|cluster-node|clustered-service-container)" 2>/dev/null
+      pkill -TERM -x aeronmd 2>/dev/null
+      pkill -TERM -f "[i]o.aeron" 2>/dev/null
+      sleep 2
+      pkill -KILL -f "[d]eepmsg-(driver|archive|cluster-node|clustered-service-container)" 2>/dev/null
+      pkill -KILL -x aeronmd 2>/dev/null
+      pkill -KILL -f "[i]o.aeron" 2>/dev/null
+      rm -rf /dev/shm/aeron /data/p3a/cluster /data/p3a/archive
+      true' || echo "cleanup ${ip} failed"
+  done
+}
+
+arm_args()
+{
+  case "$1" in
+    ref)       echo "--client-drivers java --server-drivers java --server-impl java --server-driver-mode external" ;;
+    cpp)       echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
+    cpp-nopin) echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
+    rust)      echo "--client-drivers java --server-drivers embedded --server-impl rust --server-driver-mode embedded" ;;
+    *)         return 1 ;;
+  esac
+}
+
+# The cell's `pin` comes from this variable on the harness side.
+arm_pin() { [[ "$1" == "cpp-nopin" ]] && echo 0 || echo 1; }
+
+disk_sectors()
+{
+  ssh -i "$SSH_KEY_FILE" -o BatchMode=yes "root@${LEADER}" \
+    "awk '\$3==\"${DATA_DISK}\"{print \$10}' /proc/diskstats" 2>/dev/null | head -1
+}
+
+already_done()
+{
+  [[ -f "$CSV" ]] && awk -F, -v r="$1" -v a="$2" -v d="$3" \
+    '$1==r && $2==a && $3==d {found=1} END {exit !found}' "$CSV"
+}
+
+# run_cell <rate> <arm> <round> <iterations> <record:0|1>
+run_cell()
+{
+  local rate=$1 arm=$2 round=$3 iters=$4 record=$5
+  local name="${rate}-${arm}-r${round}-i${iters}"
+  local log=$ROOT/logs/matrix-${name}.log
+  local dl=$ROOT/results/matrix/${name}
+  cleanup
+  mkdir -p "$dl"
+  local sectors0 elapsed mb_s rc
+  sectors0=$(disk_sectors)
+  local start_epoch
+  start_epoch=$(date +%s)
+  echo "===== ${name} $(stamp)"
+  # shellcheck disable=SC2086
+  BENCH_DOWNLOAD_DIR="$dl" RUNS=1 ITERATIONS="$iters" WARMUP_ITERATIONS="$WARMUP" \
+    MESSAGE_RATE="$rate" WARMUP_MESSAGE_RATE="$WARMUP_RATE" MESSAGE_LENGTH=32 BURST_SIZE=1 \
+    DEEPMSG_PIN="$(arm_pin "$arm")" \
+    timeout 900 "$BENCH" $(arm_args "$arm") --file-sync-level 0 --mtu 1408 >"$log" 2>&1
+  rc=$?
+  elapsed=$(( $(date +%s) - start_epoch ))
+  local sectors1
+  sectors1=$(disk_sectors)
+  if [[ -n "${sectors0}" && -n "${sectors1}" ]] && (( elapsed > 0 ))
+  then
+    mb_s=$(awk -v a="$sectors0" -v b="$sectors1" -v t="$elapsed" 'BEGIN {printf "%.0f", (b-a)*512/1e6/t}')
+  else
+    mb_s=""
+  fi
+  local samples p50 p99 mx warns
+  samples=$(grep -aE "Total count" "$log" | tail -1 | sed -E 's/.*= *([0-9]+).*/\1/')
+  p50=$(awk '/^Histogram \[/{n=1} n && / 0\.500000000000 /{print $1; exit}' "$log")
+  p99=$(awk '/^Histogram \[/{n=1} n && / 0\.990625000000 /{print $1; exit}' "$log")
+  mx=$(grep -aE "#\[Max" "$log" | tail -1 | sed -E 's/.*Max *= *([0-9.]+).*/\1/')
+  warns=$(grep -acE "\*\*\* WARNING|\.FAIL" "$log")
+  printf '  rc=%s samples=%s p50=%s p99=%s warns=%s disk=%sMB/s\n' \
+    "$rc" "${samples:-?}" "${p50:-?}" "${p99:-?}" "$warns" "${mb_s:-?}"
+  if (( record == 1 ))
+  then
+    echo "${rate},${arm},${round},${rc},${samples:-0},${p50:-},${p99:-},${mx:-},${warns},${mb_s:-},$(stamp)" >> "$CSV"
+  fi
+}
+
+order_for()
+{
+  # Latin rotation: shift the arm list by (round + rate index).
+  local shift=$(( ($1 + $2) % ${#arm_list[@]} ))
+  local i
+  for ((i = 0; i < ${#arm_list[@]}; i++))
+  do
+    printf '%s ' "${arm_list[$(((i + shift) % ${#arm_list[@]}))]}"
+  done
+}
+
+read -r -a arm_list <<< "$ARMS"
+N=${#arm_list[@]}
+
+echo "===== matrix start $(stamp)"
+echo "===== rates: ${RATES}"
+echo "===== arms: ${ARMS} (${N}), rounds: ${ROUNDS}, cells: ${ITERATIONS}s + ${WARMUP} warmup at ${WARMUP_RATE}"
+echo "===== then ${CONFIRM_RATES} x ${CONFIRM_ARMS} at ${CONFIRM_ITERATIONS}s"
+echo "===== csv: ${CSV}"
+[[ -f "$CSV" ]] || echo "rate,arm,round,rc,samples,p50_us,p99_us,max_us,warnings,disk_mb_s,start" > "$CSV"
+
+# ---- discard: fixed, not conditional --------------------------------------
+first_rate=${RATES%% *}
+for ((d = 1; d <= DISCARD_CELLS; d++))
+do
+  note "discard ${d}/${DISCARD_CELLS} at ${first_rate} (not recorded)"
+  run_cell "$first_rate" ref 0 "$ITERATIONS" 0
+done
+
+# ---- the matrix -----------------------------------------------------------
+i=0
+for rate in $RATES
+do
+  for ((round = 1; round <= ROUNDS; round++))
+  do
+    for arm in $(order_for "$round" "$i")
+    do
+      if already_done "$rate" "$arm" "$round"
+      then
+        note "skip ${rate} ${arm} r${round} (in csv)"
+        continue
+      fi
+      run_cell "$rate" "$arm" "$round" "$ITERATIONS" 1
+    done
+  done
+  i=$((i + 1))
+done
+
+# ---- the 60 s confirmation ------------------------------------------------
+note "confirmation pass: ${CONFIRM_ITERATIONS}s cells"
+for rate in $CONFIRM_RATES
+do
+  for arm in $CONFIRM_ARMS
+  do
+    if already_done "$rate" "$arm" "60"
+    then
+      note "skip ${rate} ${arm} confirm (in csv)"
+      continue
+    fi
+    run_cell "$rate" "$arm" 60 "$CONFIRM_ITERATIONS" 1
+  done
+done
+
+cleanup
+echo "===== matrix done $(stamp)"
+echo
+echo "===== table ====="
+column -s, -t < "$CSV" 2>/dev/null | sed 's/^/  /' || cat "$CSV"
+tar -czf "$ROOT/results-2026-11-27-matrix.tgz" -C "$ROOT" results/matrix logs
+echo "package: $ROOT/results-2026-11-27-matrix.tgz"
