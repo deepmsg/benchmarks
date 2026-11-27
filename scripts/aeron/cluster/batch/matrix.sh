@@ -6,9 +6,10 @@
 ##
 ## Design (2026-11-27 review, Carbon Q1 + this session's additions):
 ##
-##   matrix      : 4 rates x 4 arms x 3 rounds, 30 s cells, Latin rotation
-##                 rates 1.0M / 1.45M / 1.75M / 2.0M  -- the four knees:
-##                 the healthy baseline, the Java knee, the C++ knee, the top
+##   matrix      : 5 rates x 4 arms x 3 rounds, 30 s cells, Latin rotation
+##                 rates 1.0M / 1.2M / 1.45M / 1.75M / 2.0M -- the healthy
+##                 baseline, where Java first departs from the others (1.2M),
+##                 and the three knees
 ##                 arms   ref / cpp / cpp-nopin / rust
 ##                 `cpp-nopin` is the same binary with DEEPMSG_PIN=0: the cell
 ##                 says `pin=0`, so no thread, taskset or driver affinity is
@@ -35,7 +36,7 @@ BENCH=/opt/deepmsg-test/bench-1.54.2/scripts/aeron/remote-cluster-benchmarks
 CSV=$ROOT/logs/matrix.csv
 DATA_DISK=${DATA_DISK:-vdb}
 
-RATES=${RATES:-"1000K 1450K 1750K 2000K"}
+RATES=${RATES:-"1000K 1200K 1450K 1750K 2000K"}
 ARMS=${ARMS:-"ref cpp cpp-nopin rust"}
 ROUNDS=${ROUNDS:-3}
 ITERATIONS=${ITERATIONS:-30}
