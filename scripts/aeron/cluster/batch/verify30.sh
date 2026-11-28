@@ -67,7 +67,7 @@ cell() { # name, iterations, payload, extra-env...
     BENCH_DOWNLOAD_DIR="$ROOT/results/verify30/$name" RUNS=1 ITERATIONS="$iters" \
     WARMUP_ITERATIONS=5 MESSAGE_RATE=1000K WARMUP_MESSAGE_RATE=25K \
     MESSAGE_LENGTH="$payload" BURST_SIZE=1 \
-    timeout 600 "$BENCH" --client-drivers java --server-drivers embedded \
+    timeout 420 "$BENCH" --client-drivers java --server-drivers embedded \
       --server-impl cpp --server-driver-mode embedded --file-sync-level 0 --mtu 1408 \
       > "$ROOT/logs/verify30-$name.log" 2>&1
   local rc=$?
@@ -92,7 +92,11 @@ do
 done
 
 # ---------------------------------------------------------------------------
-echo "===== Step 1: the four cells $(stamp)"
+echo "===== Step 1: the cells $(stamp)"
+# The control comes first: 1M x 10 s. 2026-11-27 ran it clean at 15:46 and at
+# 65% at 17:12 on the same rig, so until this cell is read, "30 s fails" and
+# "this session is slow" cannot be told apart.
+cell e-control-10s 10 32
 cell a-baseline 30 32
 cell b-nofstrim 30 32 DEEPMSG_FSTRIM=0
 cell c-shm      30 32 NODE0_ARCHIVE_DIR=/dev/shm/p3a-archive NODE1_ARCHIVE_DIR=/dev/shm/p3a-archive NODE2_ARCHIVE_DIR=/dev/shm/p3a-archive

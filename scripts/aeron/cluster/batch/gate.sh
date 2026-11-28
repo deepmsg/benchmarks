@@ -32,8 +32,9 @@ GATE_RTT_US=${GATE_RTT_US:-250}
 DATA_IF=${DATA_IF:-eth1}
 
 cd "$ROOT" || exit 1
+# The Java reference arm's env. C6_ENV overrides (e.g. a Rust-arm env file).
 # shellcheck disable=SC1090
-source "$ROOT/c6-rust.env"
+source "${C6_ENV:-$ROOT/c6.env}"
 
 mkdir -p "$ROOT/logs"
 FAILED=0
@@ -74,7 +75,6 @@ get_member_ip() { echo "${CLUSTER_MEMBERS}" | tr '|' '\n' | awk -F, -v id="$1" '
 client_ip=$(sshx "$CLIENT" "ip -4 -br addr show ${DATA_IF} | awk '{print \$3}' | cut -d/ -f1" | head -1)
 for ((n = 0; n < CLUSTER_SIZE; n++))
 do
-  host=$(SSH_CLUSTER_NODE$n); host=${!host}
   check_rtt "$CLIENT" "$(get_member_ip "$n")" "n4 -> member$n"
 done
 [[ "${CLUSTER_SIZE}" -ge 2 ]] && check_rtt "$(nodes | sed -n 1p)" "$(get_member_ip 1)" "member0 -> member1"

@@ -33,8 +33,10 @@ set -uo pipefail
 
 ROOT=${ROOT:-/root/c6-cluster-bench-2026-11-27}
 BENCH=/opt/deepmsg-test/bench-1.54.2/scripts/aeron/remote-cluster-benchmarks
-CSV=$ROOT/logs/matrix.csv
-DATA_DISK=${DATA_DISK:-vdb}
+CSV=${CSV:-$ROOT/logs/matrix.csv}
+# Empty means "ask the leader"; 2026-11-26 machines kept /data on vdb, the
+# 2026-11-28 machines have no data disk and /data is a directory on vda.
+DATA_DISK=${DATA_DISK:-}
 
 RATES=${RATES:-"1000K 1200K 1450K 1750K 2000K"}
 ARMS=${ARMS:-"ref cpp cpp-nopin rust"}
@@ -48,13 +50,17 @@ ITERATIONS_OVERRIDE=${ITERATIONS:-}
 WARMUP_OVERRIDE=${WARMUP:-}
 WARMUP_RATE=${WARMUP_RATE:-25K}
 DISCARD_CELLS=${DISCARD_CELLS:-2}
+DISCARD_ARM=${DISCARD_ARM:-ref}
 CONFIRM_RATES=${CONFIRM_RATES:-"1750K 2000K"}
 CONFIRM_ARMS=${CONFIRM_ARMS:-"ref cpp rust"}
 CONFIRM_ITERATIONS=${CONFIRM_ITERATIONS:-60}
 
 cd "$ROOT" || exit 1
+# The grid runs all three arms and only c6-rust.env carries the Rust binary
+# paths (DEEPMSG_RUST_*); every cell still passes --server-impl explicitly, so
+# the env's SERVER_IMPL=rust does not decide the arm. C6_ENV overrides.
 # shellcheck disable=SC1090
-source "$ROOT/c6-rust.env"
+source "${C6_ENV:-$ROOT/c6-rust.env}"
 ITERATIONS=${ITERATIONS_OVERRIDE:-30}
 WARMUP=${WARMUP_OVERRIDE:-5}
 
@@ -76,6 +82,16 @@ nodes()
 }
 
 LEADER=$(nodes | head -1)
+
+if [[ -z "${DATA_DISK}" ]]
+then
+  # The device that carries /data, asked of the leader rather than assumed.
+  DATA_DISK=$(ssh -i "$SSH_KEY_FILE" -o BatchMode=yes "root@${LEADER}" \
+    'src=$(findmnt -n -o SOURCE --target /data 2>/dev/null); dev=$(lsblk -no PKNAME "$src" 2>/dev/null | head -1); if [ -z "$dev" ]; then dev=$(basename "$src" 2>/dev/null); dev=${dev%%\[*}; fi; echo "${dev:-vda}"' \
+    2>/dev/null)
+  DATA_DISK=${DATA_DISK:-vda}
+fi
+note "data disk: ${DATA_DISK}"
 
 cleanup()
 {
@@ -190,7 +206,7 @@ first_rate=${RATES%% *}
 for ((d = 1; d <= DISCARD_CELLS; d++))
 do
   note "discard ${d}/${DISCARD_CELLS} at ${first_rate} (not recorded)"
-  run_cell "$first_rate" ref 0 "$ITERATIONS" 0
+  run_cell "$first_rate" "$DISCARD_ARM" 0 "$ITERATIONS" 0
 done
 
 # ---- the matrix -----------------------------------------------------------

@@ -2,7 +2,7 @@
 set -uo pipefail
 ROOT=/root/c6-cluster-bench-2026-11-27
 BENCH=/opt/deepmsg-test/bench-1.54.2/scripts/aeron/remote-cluster-benchmarks
-cd "$ROOT"; source "$ROOT/c6-rust.env"
+cd "$ROOT"; source "${C6_ENV:-$ROOT/c6.env}"
 cleanup() {
   local ip
   for ip in $(nodes) "$SSH_CLIENT_NODE"; do
