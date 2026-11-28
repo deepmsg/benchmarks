@@ -25,6 +25,48 @@ media_is_dpdk()
   [[ "$(cell_prop media udp)" == "dpdk" ]]
 }
 
+# A channel string as the C++ arm needs it. `media=udp` returns it untouched.
+# `media=dpdk` drops the `interface=<addr>` clause: the kernel no longer holds
+# the port's address, and the reference driver resolves `interface=` against
+# the kernel's interface table *before* any media is consulted
+# (`aeron_find_interface_by_address`, `aeron_netutil.c:724`), which fails with
+# `(22) Invalid argument` and takes the whole subscription with it. The Rust
+# driver resolves it against the media instead (`InterfaceSource`), so its
+# translation keeps the clause.
+channel_for_cpp_media()
+{
+  local channel=${1}
+  if ! media_is_dpdk
+  then
+    printf '%s' "${channel}"
+    return 0
+  fi
+  [[ "${channel}" == *"?"* ]] || { printf '%s' "${channel}"; return 0; }
+  local base=${channel%%\?*}
+  local params=${channel#*\?}
+  local entry out="" first=1
+  local IFS='|'
+  for entry in ${params}
+  do
+    [[ -z "${entry}" ]] && continue
+    [[ "${entry}" == interface=* ]] && continue
+    if (( first == 1 ))
+    then
+      out+="${entry}"
+      first=0
+    else
+      out+="|${entry}"
+    fi
+  done
+  unset IFS
+  if [[ -n "${out}" ]]
+  then
+    printf '%s?%s' "${base}" "${out}"
+  else
+    printf '%s' "${base}"
+  fi
+}
+
 # The member's host part of the ingress endpoint (`members` field 1).
 dpdk_member_host()
 {
