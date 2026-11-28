@@ -21,6 +21,8 @@ mode=${1:?usage: translate.sh node|container <cell_dir>}
 CELL_DIR=${2:?usage: translate.sh node|container <cell_dir>}
 LAUNCHER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 source "${LAUNCHER_DIR}/../common/contract.sh"
+# shellcheck source=../common/dpdk.sh
+source "${LAUNCHER_DIR}/../common/dpdk.sh"
 
 emit()
 {
@@ -178,6 +180,19 @@ node_defines()
     emit_if_set aeron.conductor.cpu.affinity "$(cell_prop driver_conductor_cpu)"
     emit_if_set aeron.sender.cpu.affinity "$(cell_prop driver_sender_cpu)"
     emit_if_set aeron.receiver.cpu.affinity "$(cell_prop driver_receiver_cpu)"
+  fi
+
+  # The DPDK media (media=dpdk): the embedded driver takes the data port from
+  # the kernel. Everything the media needs is a property of this cell; the
+  # translation only spells it (`common/dpdk.sh`).
+  if media_is_dpdk
+  then
+    local key value dpdk_lines
+    dpdk_lines=$(dpdk_values) || exit 1
+    while IFS='=' read -r key value
+    do
+      [[ -n "${key}" ]] && emit "${key}" "${value}"
+    done <<<"${dpdk_lines}"
   fi
 }
 

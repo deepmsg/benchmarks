@@ -4,7 +4,7 @@
 ##
 ##   ./stage-rust.sh
 ##
-## Produces /tmp/c6-p0-pkgs/rust-bin-1.54.2.tar.gz and appends a
+## Produces /tmp/c6-p0-pkgs/rust-bin-${SUFFIX}.tar.gz and appends a
 ## `rust_*` block to /tmp/c6-p0-pkgs/fingerprint.txt.
 ##
 ## ★ The tarball unpacks into /opt/deepmsg-test/bin-rust, never into bin:
@@ -19,7 +19,10 @@
 set -euo pipefail
 
 RUST=${RUST:-/home/gavin/data/trader/deepmsg}
+RUST_BUILD=${RUST_BUILD:-${RUST}/target/release}
 OUT=${OUT:-/tmp/c6-p0-pkgs}
+# c6-dpdk staging: a different build tree and package name (2026-11-28).
+SUFFIX=${SUFFIX:-1.54.2}
 WANT=1.54.2
 
 BINARIES=(deepmsg-driver deepmsg-archive deepmsg-cluster-node
@@ -33,10 +36,10 @@ rm -rf "${OUT}/rust-bin"; mkdir -p "${OUT}/rust-bin"
 missing=()
 for b in "${BINARIES[@]}"
 do
-  [[ -x "${RUST}/target/release/${b}" ]] || { missing+=("$b"); continue; }
-  cp "${RUST}/target/release/${b}" "${OUT}/rust-bin/${b}"
+  [[ -x "${RUST_BUILD}/${b}" ]] || { missing+=("$b"); continue; }
+  cp "${RUST_BUILD}/${b}" "${OUT}/rust-bin/${b}"
 done
-(( ${#missing[@]} == 0 )) || die "missing binaries under ${RUST}/target/release: ${missing[*]}"
+(( ${#missing[@]} == 0 )) || die "missing binaries under ${RUST_BUILD}: ${missing[*]}"
 
 # The version is compiled in as "Aeron software: version=1.54.2 commit=..."
 # (a substring, not a standalone string: `grep -x 1.54.2` finds nothing).
@@ -55,14 +58,14 @@ built_from_subject $(git -C "${RUST}" log -1 --format=%s)
 built_at $(date -Iseconds)
 EOF
 
-tar -czf "${OUT}/rust-bin-1.54.2.tar.gz" -C "${OUT}/rust-bin" .
+tar -czf "${OUT}/rust-bin-${SUFFIX}.tar.gz" -C "${OUT}/rust-bin" .
 
 {
   echo "rust_compat_version_text ${WANT}"
   echo "rust_commit $(git -C "${RUST}" rev-parse HEAD)"
   echo "rust_commit_subject $(git -C "${RUST}" log -1 --format=%s)"
   echo "rust_binaries_mtime $(date -r "${OUT}/rust-bin/deepmsg-driver" -Iseconds)"
-  sha256sum "${OUT}/rust-bin-1.54.2.tar.gz"
+  sha256sum "${OUT}/rust-bin-${SUFFIX}.tar.gz"
   for b in "${BINARIES[@]}"; do sha256sum "${OUT}/rust-bin/${b}"; done
 } > "${OUT}/.rust-fingerprint"
 
@@ -75,9 +78,9 @@ then
 fi
 cat "${OUT}/.rust-fingerprint" >> "${OUT}/fingerprint.txt"
 
-ls -lh "${OUT}/rust-bin-1.54.2.tar.gz"
+ls -lh "${OUT}/rust-bin-${SUFFIX}.tar.gz"
 echo
 cat "${OUT}/.rust-fingerprint"
 echo
 echo "next:"
-echo "  scp -i /home/gavin/data/trader/cluster-1.pem ${OUT}/rust-bin-1.54.2.tar.gz ${OUT}/fingerprint.txt root@CTRL_IP:${OUT}/"
+echo "  scp -i /home/gavin/data/trader/cluster-1.pem ${OUT}/rust-bin-${SUFFIX}.tar.gz ${OUT}/fingerprint.txt root@CTRL_IP:${OUT}/"

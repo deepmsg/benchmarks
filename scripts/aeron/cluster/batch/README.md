@@ -14,6 +14,7 @@ launchers in `scripts/aeron/cluster/`. They are what the 2026-11-27 records in
 | `limit3.sh` | ctrl | a quick pass/fail probe above the last known ceiling (1500K / 2M / 3M) |
 | `ramp.sh` | ctrl | a short ramp (25K … 1M) to locate a ceiling before a sweep |
 | `diag1m.sh` | ctrl | the 2026-11-27 A/B that separated "1M is broken" from "the first cells are cold": same cell, three warmup/iteration shapes |
+| `dpdk.sh` | ctrl | DPDK preparation: deploy the DPDK packages + librte, bind/unbind the members' `eth1` to `vfio-pci`, and write `c6-dpdk.env` (media, PCI, neighbours) |
 
 ## Conventions these scripts keep
 

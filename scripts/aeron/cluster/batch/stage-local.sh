@@ -4,9 +4,9 @@
 ##
 ##   stage-local.sh [output-dir]      # default /tmp/c6-p0-pkgs
 ##
-## Package 1 (bench-1.54.2.tar.gz): the benchmark harness scripts, the 1.54.2
+## Package 1 (bench-${SUFFIX}.tar.gz): the benchmark harness scripts, the 1.54.2
 ## jar, and the pre-seam script used for the Java A/A.
-## Package 2 (bin-1.54.2.tar.gz): the 1.54.2 C++ release binaries, the C++
+## Package 2 (bin-${SUFFIX}.tar.gz): the 1.54.2 C++ release binaries, the C++
 ## cluster tool, and the Rust `cnc-dump` (a read-only tool; the Rust arm
 ## itself is NOT in this window).
 ##
@@ -18,6 +18,11 @@ set -euo pipefail
 
 BENCH=/home/gavin/data/trader/benchmarks-deepmsg
 CPP=/home/gavin/data/trader/deepmsg-cpp
+# DPDK staging reuses this script: a different build tree and a different
+# package name, so the UDP baseline packages are never overwritten
+# (2026-11-28).
+CPP_BUILD=${CPP_BUILD:-${CPP}/build/release}
+SUFFIX=${SUFFIX:-1.54.2}
 RUST=/home/gavin/data/trader/deepmsg
 OUT=${1:-/tmp/c6-p0-pkgs}
 EXPECT_JAR_SHA=3bb8f340b80547f71dd876539e44a80fad82aa35b92acc5fdbac1cee025ed8b6
@@ -31,12 +36,12 @@ got=$(sha256sum "${jar}" | awk '{print $1}')
 [[ "${got}" == "${EXPECT_JAR_SHA}" ]] || die "jar sha256 ${got} != ${EXPECT_JAR_SHA}"
 
 for bin in \
-  "${CPP}/build/release/apps/deepmsg-cluster-node/deepmsg-cluster-node" \
-  "${CPP}/build/release/apps/deepmsg-clustered-service-container/deepmsg-clustered-service-container" \
-  "${CPP}/build/release/apps/deepmsg-media-driver/deepmsg-media-driver" \
-  "${CPP}/build/release/apps/deepmsg-archive-server/deepmsg-archive-server" \
-  "${CPP}/build/release/apps/deepmsg-consensus-module/deepmsg-consensus-module" \
-  "${CPP}/build/release/tools/cluster-tool/cluster-tool" \
+  "${CPP_BUILD}/apps/deepmsg-cluster-node/deepmsg-cluster-node" \
+  "${CPP_BUILD}/apps/deepmsg-clustered-service-container/deepmsg-clustered-service-container" \
+  "${CPP_BUILD}/apps/deepmsg-media-driver/deepmsg-media-driver" \
+  "${CPP_BUILD}/apps/deepmsg-archive-server/deepmsg-archive-server" \
+  "${CPP_BUILD}/apps/deepmsg-consensus-module/deepmsg-consensus-module" \
+  "${CPP_BUILD}/tools/cluster-tool/cluster-tool" \
   "${RUST}/target/release/cnc-dump"
 do
   [[ -x "${bin}" ]] || die "missing executable ${bin}"
@@ -45,7 +50,7 @@ done
 # Only this script's own outputs: `rm -rf "${OUT}"` also took the Rust package
 # `stage-rust.sh` writes into the same directory (2026-11-27), so restaging the
 # harness silently left the next window one package short.
-rm -rf "${OUT}/bench" "${OUT}/bin" "${OUT}/bench-1.54.2.tar.gz" "${OUT}/bin-1.54.2.tar.gz"
+rm -rf "${OUT}/bench" "${OUT}/bin" "${OUT}/bench-${SUFFIX}.tar.gz" "${OUT}/bin-${SUFFIX}.tar.gz"
 mkdir -p "${OUT}/bench/scripts" "${OUT}/bench/benchmarks-all/build/libs" "${OUT}/bin"
 
 # ---- harness --------------------------------------------------------------
@@ -60,18 +65,18 @@ find "${OUT}/bench/scripts/aeron" -maxdepth 2 -type f \
   \( -name 'remote-cluster-benchmarks*' -o -name 'cluster-node' -o -name 'cluster-client' \
      -o -name 'media-driver' -o -name 'deepmsg-*-media-driver' \) \
   -exec chmod +x {} \;
-tar -czf "${OUT}/bench-1.54.2.tar.gz" -C "${OUT}/bench" .
+tar -czf "${OUT}/bench-${SUFFIX}.tar.gz" -C "${OUT}/bench" .
 
 # ---- binaries -------------------------------------------------------------
-cp "${CPP}/build/release/apps/deepmsg-cluster-node/deepmsg-cluster-node" "${OUT}/bin/"
-cp "${CPP}/build/release/apps/deepmsg-clustered-service-container/deepmsg-clustered-service-container" "${OUT}/bin/"
-cp "${CPP}/build/release/apps/deepmsg-media-driver/deepmsg-media-driver" "${OUT}/bin/"
-cp "${CPP}/build/release/apps/deepmsg-archive-server/deepmsg-archive-server" "${OUT}/bin/"
-cp "${CPP}/build/release/apps/deepmsg-consensus-module/deepmsg-consensus-module" "${OUT}/bin/"
-cp "${CPP}/build/release/tools/cluster-tool/cluster-tool" "${OUT}/bin/"
+cp "${CPP_BUILD}/apps/deepmsg-cluster-node/deepmsg-cluster-node" "${OUT}/bin/"
+cp "${CPP_BUILD}/apps/deepmsg-clustered-service-container/deepmsg-clustered-service-container" "${OUT}/bin/"
+cp "${CPP_BUILD}/apps/deepmsg-media-driver/deepmsg-media-driver" "${OUT}/bin/"
+cp "${CPP_BUILD}/apps/deepmsg-archive-server/deepmsg-archive-server" "${OUT}/bin/"
+cp "${CPP_BUILD}/apps/deepmsg-consensus-module/deepmsg-consensus-module" "${OUT}/bin/"
+cp "${CPP_BUILD}/tools/cluster-tool/cluster-tool" "${OUT}/bin/"
 cp "${RUST}/target/release/cnc-dump" "${OUT}/bin/"
 chmod +x "${OUT}/bin/"*
-tar -czf "${OUT}/bin-1.54.2.tar.gz" -C "${OUT}/bin" .
+tar -czf "${OUT}/bin-${SUFFIX}.tar.gz" -C "${OUT}/bin" .
 
 # ---- fingerprints ---------------------------------------------------------
 {
@@ -80,9 +85,9 @@ tar -czf "${OUT}/bin-1.54.2.tar.gz" -C "${OUT}/bin" .
   echo "cpp_commit $(git -C "${CPP}" rev-parse HEAD)"
   echo "cpp_commit_subject $(git -C "${CPP}" log -1 --format=%s)"
   echo "bench_commit $(git -C "${BENCH}" rev-parse HEAD)"
-  echo "cpp_binaries_mtime $(stat -c %y "${CPP}/build/release/apps/deepmsg-cluster-node/deepmsg-cluster-node")"
+  echo "cpp_binaries_mtime $(stat -c %y "${CPP_BUILD}/apps/deepmsg-cluster-node/deepmsg-cluster-node")"
   echo "rust_cnc_dump_commit $(git -C "${RUST}" rev-parse HEAD)"
-  sha256sum "${OUT}/bench-1.54.2.tar.gz" "${OUT}/bin-1.54.2.tar.gz"
+  sha256sum "${OUT}/bench-${SUFFIX}.tar.gz" "${OUT}/bin-${SUFFIX}.tar.gz"
   sha256sum "${OUT}/bin/"*
 } > "${OUT}/fingerprint.txt.new"
 
