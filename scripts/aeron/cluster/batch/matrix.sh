@@ -15,6 +15,11 @@
 ##                 says `pin=0`, so no thread, taskset or driver affinity is
 ##                 applied. It is the 2026-11-25 open question ("does pinning
 ##                 cost C++ UDP anything") asked inside one session.
+##                 `cpp-r16` is the same binary with
+##                 AERON_RECEIVER_IO_VECTOR_CAPACITY=16: the C receiver's
+##                 `recvmmsg` vlen alone, against `cpp`'s shared 2
+##                 (2026-11-29, Carbon EXP-1). Pair it with `cpp` in one
+##                 batch, or the baseline is another boot's.
 ##   discard     : 2 cells, run before anything and recorded nowhere
 ##   confirm     : 1.75M and 2.0M x 3 arms at 60 s, one round
 ##                 60 s pushes 15-17 GiB per member past the dirty_ratio (12
@@ -117,6 +122,7 @@ arm_args()
     ref)       echo "--client-drivers java --server-drivers java --server-impl java --server-driver-mode external" ;;
     cpp)       echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
     cpp-nopin) echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
+    cpp-r16)   echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
     rust)      echo "--client-drivers java --server-drivers embedded --server-impl rust --server-driver-mode embedded" ;;
     *)         return 1 ;;
   esac
@@ -124,6 +130,12 @@ arm_args()
 
 # The cell's `pin` comes from this variable on the harness side.
 arm_pin() { [[ "$1" == "cpp-nopin" ]] && echo 0 || echo 1; }
+
+# R16 (2026-11-29): the same cpp binary with the C receiver's `recvmmsg` vlen
+# lifted from 2 to 16 and nothing else changed. Empty means "the cell default"
+# (the shared 2); an empty value is `:-`-treated as unset by the harness, so
+# every other arm keeps exactly the behaviour it had.
+arm_receiver_io_vector() { [[ "$1" == "cpp-r16" ]] && echo 16 || echo ""; }
 
 disk_sectors()
 {
@@ -155,6 +167,7 @@ run_cell()
   BENCH_DOWNLOAD_DIR="$dl" RUNS=1 ITERATIONS="$iters" WARMUP_ITERATIONS="$WARMUP" \
     MESSAGE_RATE="$rate" WARMUP_MESSAGE_RATE="$WARMUP_RATE" MESSAGE_LENGTH=32 BURST_SIZE=1 \
     DEEPMSG_PIN="$(arm_pin "$arm")" \
+    AERON_RECEIVER_IO_VECTOR_CAPACITY="$(arm_receiver_io_vector "$arm")" \
     timeout 900 "$BENCH" $(arm_args "$arm") --file-sync-level 0 --mtu 1408 >"$log" 2>&1
   rc=$?
   elapsed=$(( $(date +%s) - start_epoch ))
