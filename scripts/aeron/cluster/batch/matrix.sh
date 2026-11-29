@@ -56,6 +56,10 @@ ROUNDS=${ROUNDS:-3}
 # design line — the same bug the sweep script had).
 ITERATIONS_OVERRIDE=${ITERATIONS:-}
 WARMUP_OVERRIDE=${WARMUP:-}
+# The payload. 32 B is the PPS/syscall probe; 288 B is the real-order size
+# (and it puts the archive's ESSD PL1 write wall in play); 1392 B crosses the
+# 1408 B mtu. Captured before the env source for the same reason as above.
+MESSAGE_LENGTH_OVERRIDE=${MESSAGE_LENGTH:-}
 WARMUP_RATE=${WARMUP_RATE:-25K}
 DISCARD_CELLS=${DISCARD_CELLS:-2}
 DISCARD_ARM=${DISCARD_ARM:-ref}
@@ -71,6 +75,7 @@ cd "$ROOT" || exit 1
 source "${C6_ENV:-$ROOT/c6-rust.env}"
 ITERATIONS=${ITERATIONS_OVERRIDE:-30}
 WARMUP=${WARMUP_OVERRIDE:-5}
+MESSAGE_LENGTH=${MESSAGE_LENGTH_OVERRIDE:-32}
 
 mkdir -p "$ROOT/logs" "$ROOT/results/matrix"
 LOG="$ROOT/logs/matrix.out"
@@ -181,7 +186,7 @@ run_cell()
   echo "===== ${name} $(stamp)"
   # shellcheck disable=SC2086
   BENCH_DOWNLOAD_DIR="$dl" RUNS=1 ITERATIONS="$iters" WARMUP_ITERATIONS="$WARMUP" \
-    MESSAGE_RATE="$rate" WARMUP_MESSAGE_RATE="$WARMUP_RATE" MESSAGE_LENGTH=32 BURST_SIZE=1 \
+    MESSAGE_RATE="$rate" WARMUP_MESSAGE_RATE="$WARMUP_RATE" MESSAGE_LENGTH="$MESSAGE_LENGTH" BURST_SIZE=1 \
     DEEPMSG_PIN="$(arm_pin "$arm")" \
     AERON_RECEIVER_IO_VECTOR_CAPACITY="$(arm_receiver_io_vector "$arm")" \
     timeout 900 "$BENCH" $(arm_args "$arm") --file-sync-level 0 --mtu 1408 >"$log" 2>&1
@@ -225,7 +230,7 @@ N=${#arm_list[@]}
 
 echo "===== matrix start $(stamp)"
 echo "===== rates: ${RATES}"
-echo "===== arms: ${ARMS} (${N}), rounds: ${ROUNDS}, cells: ${ITERATIONS}s + ${WARMUP} warmup at ${WARMUP_RATE}"
+echo "===== arms: ${ARMS} (${N}), rounds: ${ROUNDS}, cells: ${ITERATIONS}s + ${WARMUP} warmup at ${WARMUP_RATE}, payload ${MESSAGE_LENGTH}B"
 echo "===== then ${CONFIRM_RATES} x ${CONFIRM_ARMS} at ${CONFIRM_ITERATIONS}s"
 echo "===== csv: ${CSV}"
 [[ -f "$CSV" ]] || echo "rate,arm,round,rc,samples,p50_us,p99_us,max_us,warnings,disk_mb_s,start" > "$CSV"
