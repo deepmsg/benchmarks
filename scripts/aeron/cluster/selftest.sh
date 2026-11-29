@@ -162,6 +162,9 @@ mtu=1408
 idle_strategy=spin
 session_timeout=
 driver_properties_file=${tmp}/benchmark.properties
+max_messages_per_send=2
+receiver_io_vector_capacity=16
+sender_io_vector_capacity=2
 driver_conductor_cpu=0
 driver_sender_cpu=1
 driver_receiver_cpu=2
@@ -206,6 +209,10 @@ grep -qx -- '-Daeron.cluster.file.sync.level=0' <<<"${cpp_node}" || fail "cpp no
 grep -qx -- '-Daeron.archive.file.sync.level=0' <<<"${cpp_node}" || fail "cpp node: archive sync"
 grep -qx -- '-Daeron.cluster.members=0,127.0.0.1:20000,127.0.0.1:20001,127.0.0.1:20002,127.0.0.1:20003,127.0.0.1:20004' <<<"${cpp_node}" || fail "cpp node: members"
 grep -qx -- '-Daeron.cluster.ingress.channel=aeron:udp?interface=127.0.0.1|endpoint=127.0.0.1:20000' <<<"${cpp_node}" || fail "cpp node: ingress endpoint not appended"
+# R16: the receiver's vlen must come from its own cell key, not be copied from
+# the sender's or from max.messages.per.send (the cell says 16 against 2).
+grep -qx -- '-Daeron.receiver.io.vector.capacity=16' <<<"${cpp_node}" || fail "cpp node: receiver vector capacity"
+grep -qx -- '-Daeron.sender.io.vector.capacity=2' <<<"${cpp_node}" || fail "cpp node: sender vector capacity must not follow the receiver"
 if grep -q -- '-D.*=$' <<<"${cpp_node}"
 then
   fail "cpp node: an empty -D value"
@@ -221,6 +228,8 @@ grep -qx -- '-Daeron.archive.local.control.stream.id=110' <<<"${rust_node}" || f
 grep -qx -- '-Daeron.archive.local.control.channel=aeron:ipc?term-length=64k' <<<"${rust_node}" || fail "rust node: archive local control channel"
 rust_driver=$("${ROOT}/rust/translate.sh" driver "${tmp}/rust-cell")
 grep -qx 'aeron.threading.mode=DEDICATED' <<<"${rust_driver}" || fail "rust driver: DEDICATED"
+grep -qx 'aeron.receiver.io.vector.capacity=16' <<<"${rust_driver}" || fail "rust driver: receiver vector capacity"
+grep -qx 'aeron.sender.io.vector.capacity=2' <<<"${rust_driver}" || fail "rust driver: sender vector capacity must not follow the receiver"
 # The selftest's cells carry `pin=0` (stub agents have no named threads), so
 # the driver must be given no affinities: that is the A/B switch's whole job.
 if grep -q 'cpu.affinity' <<<"${rust_driver}"

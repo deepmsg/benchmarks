@@ -90,6 +90,16 @@ so_sndbuf="${AERON_SOCKET_SO_SNDBUF:-2m}"
 so_rcvbuf="${AERON_SOCKET_SO_RCVBUF:-2m}"
 rcv_initial_window="${AERON_RCV_INITIAL_WINDOW_LENGTH:-2m}"
 max_messages_per_send="${AERON_NETWORK_PUBLICATION_MAX_MESSAGES_PER_SEND:-2}"
+# The C driver's receive and send vector capacities used to be this same value:
+# the reference harness writes all three names from the one
+# `AERON_NETWORK_PUBLICATION_MAX_MESSAGES_PER_SEND` (upstream 8e2de7d). That
+# coupling is a low-latency choice, not a throughput one — at >850k pkt/s the C
+# receiver's single `recvmmsg(vlen=2)` per pass cannot drain its socket
+# (2026-11-28 c9i: 7.2-8.8 ms p50, UdpRcvbufErrors ~4%). R16 (2026-11-29)
+# needs the receiver alone at 16, so each name gets its own knob. Both default
+# to the old shared value: nothing changes unless a caller sets one.
+receiver_io_vector_capacity="${AERON_RECEIVER_IO_VECTOR_CAPACITY:-${max_messages_per_send}}"
+sender_io_vector_capacity="${AERON_SENDER_IO_VECTOR_CAPACITY:-${max_messages_per_send}}"
 dpdk_config_overrides=""
 if [[ -v AERON_DPDK_MTU && -n ${AERON_DPDK_MTU} ]];
 then
@@ -353,6 +363,9 @@ mtu=${mtu}
 idle_strategy=spin
 session_timeout=${session_timeout}
 driver_properties_file=${!benchmarks_path_var}/scripts/aeron/benchmark.properties
+max_messages_per_send=${max_messages_per_send}
+receiver_io_vector_capacity=${receiver_io_vector_capacity}
+sender_io_vector_capacity=${sender_io_vector_capacity}
 driver_conductor_cpu=${!driver_conductor_cpu_var}
 driver_sender_cpu=${!driver_sender_cpu_var}
 driver_receiver_cpu=${!driver_receiver_cpu_var}
@@ -602,8 +615,8 @@ aeron.socket.so_sndbuf=${so_sndbuf}\n\
 aeron.socket.so_rcvbuf=${so_rcvbuf}\n\
 aeron.rcv.initial.window.length=${rcv_initial_window}\n\
 aeron.network.publication.max.messages.per.send=${max_messages_per_send}\n\
-aeron.receiver.io.vector.capacity=${max_messages_per_send}\n\
-aeron.sender.io.vector.capacity=${max_messages_per_send}\n\
+aeron.receiver.io.vector.capacity=${receiver_io_vector_capacity}\n\
+aeron.sender.io.vector.capacity=${sender_io_vector_capacity}\n\
 \" > ${scripts_path}/benchmark.properties"
 
 drivers['java']="${driver_properties}; \

@@ -142,9 +142,13 @@ driver_properties()
   emit_key aeron.socket.so_sndbuf 2m
   emit_key aeron.socket.so_rcvbuf 2m
   emit_key aeron.rcv.initial.window.length 2m
-  emit_key aeron.network.publication.max.messages.per.send 2
-  emit_key aeron.receiver.io.vector.capacity 2
-  emit_key aeron.sender.io.vector.capacity 2
+  # Same three cell keys as the cpp arm. In this driver the receiver value
+  # only sizes the pool (one datagram per destination per poll, up to
+  # `socket.poll.limit` reads while readable); the sender value still feeds
+  # sendmmsg, and `max.messages.per.send` is capped by it.
+  emit_key aeron.network.publication.max.messages.per.send "$(cell_prop max_messages_per_send 2)"
+  emit_key aeron.receiver.io.vector.capacity "$(cell_prop receiver_io_vector_capacity 2)"
+  emit_key aeron.sender.io.vector.capacity "$(cell_prop sender_io_vector_capacity 2)"
   # `pin=0`: the driver gets no affinities at all (see the cpp translation).
   if pin_enabled
   then

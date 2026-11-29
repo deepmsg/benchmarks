@@ -167,9 +167,14 @@ node_defines()
   emit aeron.socket.so_sndbuf 2m
   emit aeron.socket.so_rcvbuf 2m
   emit aeron.rcv.initial.window.length 2m
-  emit aeron.network.publication.max.messages.per.send 2
-  emit aeron.receiver.io.vector.capacity 2
-  emit aeron.sender.io.vector.capacity 2
+  # The C driver owns all three: `receiver.io.vector.capacity` is the `vlen`
+  # of its one `recvmmsg` per transport per pass (aeron_driver_receiver.c:248),
+  # `sender.io.vector.capacity` the `sendmmsg` one, and `max.messages.per.send`
+  # is capped by the sender's (aeron_c_system_test.cpp:1737). The cell carries
+  # them separately so R16 (2026-11-29) can lift the receiver alone.
+  emit aeron.network.publication.max.messages.per.send "$(cell_prop max_messages_per_send 2)"
+  emit aeron.receiver.io.vector.capacity "$(cell_prop receiver_io_vector_capacity 2)"
+  emit aeron.sender.io.vector.capacity "$(cell_prop sender_io_vector_capacity 2)"
   # `pin=0`: the driver gets no affinities at all, so the A/B measures the
   # scheduler's placement against the cell's. (This build's driver does not
   # read these three names — only the archive reads `*.cpu.affinity` — so the
