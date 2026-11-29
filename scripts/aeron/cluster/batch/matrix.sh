@@ -20,6 +20,9 @@
 ##                 `recvmmsg` vlen alone, against `cpp`'s shared 2
 ##                 (2026-11-29, Carbon EXP-1). Pair it with `cpp` in one
 ##                 batch, or the baseline is another boot's.
+##                 `cpp-v1` is vlen=1: the per-datagram recvmsg path, which
+##                 on 2026-11-29 turned cpp's 10.8 ms loss-repair plateau into
+##                 Rust's 147 us and zero drops. Use it as the C arm now.
 ##   discard     : 2 cells, run before anything and recorded nowhere
 ##   confirm     : 1.75M and 2.0M x 3 arms at 60 s, one round
 ##                 60 s pushes 15-17 GiB per member past the dirty_ratio (12
@@ -123,6 +126,7 @@ arm_args()
     cpp)       echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
     cpp-nopin) echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
     cpp-r16)   echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
+    cpp-v1)    echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
     rust)      echo "--client-drivers java --server-drivers embedded --server-impl rust --server-driver-mode embedded" ;;
     *)         return 1 ;;
   esac
@@ -131,11 +135,23 @@ arm_args()
 # The cell's `pin` comes from this variable on the harness side.
 arm_pin() { [[ "$1" == "cpp-nopin" ]] && echo 0 || echo 1; }
 
-# R16 (2026-11-29): the same cpp binary with the C receiver's `recvmmsg` vlen
-# lifted from 2 to 16 and nothing else changed. Empty means "the cell default"
-# (the shared 2); an empty value is `:-`-treated as unset by the harness, so
+# The C receiver's `recvmmsg` vlen is the receive call's shape, not a size:
+#   cpp-r16  vlen=16, the batched path (tested 2026-11-29: no effect, the
+#            per-call msghdr/iovec array copy grows with vlen);
+#   cpp-v1   vlen=1, which makes the transport take the per-datagram `recvmsg`
+#            path (aeron_udp_channel_transport.c:669) — the same shape as the
+#            Rust driver's `recvfrom`. Two cells on 2026-11-29 went from
+#            10.8 ms / 1.19M drops to 147.2 us / 0 drops.
+# Empty means "the cell default" (the shared 2); `:-` treats it as unset, so
 # every other arm keeps exactly the behaviour it had.
-arm_receiver_io_vector() { [[ "$1" == "cpp-r16" ]] && echo 16 || echo ""; }
+arm_receiver_io_vector()
+{
+  case "$1" in
+    cpp-r16) echo 16 ;;
+    cpp-v1)  echo 1 ;;
+    *)       echo "" ;;
+  esac
+}
 
 disk_sectors()
 {
