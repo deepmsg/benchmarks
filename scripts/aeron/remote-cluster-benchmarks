@@ -100,6 +100,18 @@ max_messages_per_send="${AERON_NETWORK_PUBLICATION_MAX_MESSAGES_PER_SEND:-2}"
 # to the old shared value: nothing changes unless a caller sets one.
 receiver_io_vector_capacity="${AERON_RECEIVER_IO_VECTOR_CAPACITY:-${max_messages_per_send}}"
 sender_io_vector_capacity="${AERON_SENDER_IO_VECTOR_CAPACITY:-${max_messages_per_send}}"
+# The poller's direct loop is chosen when transports.length <= this threshold;
+# above it, epoll_wait returns only the ready fds (the C driver's default is
+# 5). Exposed because the C receiver's ceiling gap to Rust (2.70M vs 3.15M
+# msg/s, 2026-11-29) sits in the syscall plumbing, and the empty-transport
+# recvmsg calls are one candidate. Written only when asked, so an unset env
+# leaves every arm untouched (the Java driver reads the same property name).
+poller_iteration_threshold="${AERON_UDP_CHANNEL_TRANSPORT_POLLER_ITERATION_THRESHOLD:-}"
+poller_threshold_line=""
+if [[ -n "${poller_iteration_threshold}" ]]
+then
+  poller_threshold_line="aeron.udp.channel.transport.poller.iteration.threshold=${poller_iteration_threshold}\n"
+fi
 dpdk_config_overrides=""
 if [[ -v AERON_DPDK_MTU && -n ${AERON_DPDK_MTU} ]];
 then
@@ -366,6 +378,7 @@ driver_properties_file=${!benchmarks_path_var}/scripts/aeron/benchmark.propertie
 max_messages_per_send=${max_messages_per_send}
 receiver_io_vector_capacity=${receiver_io_vector_capacity}
 sender_io_vector_capacity=${sender_io_vector_capacity}
+poller_iteration_threshold=${poller_iteration_threshold}
 driver_conductor_cpu=${!driver_conductor_cpu_var}
 driver_sender_cpu=${!driver_sender_cpu_var}
 driver_receiver_cpu=${!driver_receiver_cpu_var}
@@ -617,6 +630,7 @@ aeron.rcv.initial.window.length=${rcv_initial_window}\n\
 aeron.network.publication.max.messages.per.send=${max_messages_per_send}\n\
 aeron.receiver.io.vector.capacity=${receiver_io_vector_capacity}\n\
 aeron.sender.io.vector.capacity=${sender_io_vector_capacity}\n\
+${poller_threshold_line}\
 \" > ${scripts_path}/benchmark.properties"
 
 drivers['java']="${driver_properties}; \
