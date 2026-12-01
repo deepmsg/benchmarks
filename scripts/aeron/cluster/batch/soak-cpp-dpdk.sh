@@ -93,11 +93,58 @@ rc=$?
 kill "$SAMPLER_PID" 2>/dev/null || true
 bash "$ROOT/dpdk.sh" unbind || true
 
+# Pull the analysis-ready text out of the per-cell tarballs and leave one
+# summary and one tarball beside the batch root. The archive itself (hundreds
+# of GB) stays on the member disks; these are the readings.
+backup_and_summary()
+{
+  local tag evidence f n archive_bytes
+  tag=$(basename "$OUT")
+  evidence="$OUT/evidence"
+  mkdir -p "$evidence"
+  for f in "$OUT"/cell/aeron-cluster-*.tar.gz
+  do
+    [ -e "$f" ] || continue
+    case "$f" in
+      *-client.tar.gz) n=client ;;
+      *-node-0.tar.gz) n=node-0 ;;
+      *-node-1.tar.gz) n=node-1 ;;
+      *-node-2.tar.gz) n=node-2 ;;
+      *) continue ;;
+    esac
+    tar xzOf "$f" --wildcards "*/cluster-${n}-aeron-stat.txt" > "$evidence/${n}-aeron-stat.txt" 2>/dev/null || true
+    tar xzOf "$f" --wildcards "*/cluster-${n}-loss-stat.txt" > "$evidence/${n}-loss-stat.txt" 2>/dev/null || true
+    tar xzOf "$f" --wildcards "*/benchmarks-*.log" > "$evidence/${n}-bench.log" 2>/dev/null || true
+  done
+  archive_bytes=$(ssh -i "$SSH_KEY_FILE" -o BatchMode=yes "root@${LEADER}" \
+    'du -sb /data/p3a/archive 2>/dev/null | awk "{print \$1}"')
+  {
+    echo "soak ${tag}: ${SIZE} B, ${RATE}, ${SECS} s, archive on /data"
+    echo "rc=${rc} samples=${samples:-?} p50=${p50:-?} p99=${p99:-?} max=${mx:-?} warns=${warns}"
+    echo "leader_archive_bytes=${archive_bytes:-?}"
+    echo "--- leader counters"
+    grep -E "Bytes sent|Bytes received|NAKs sent|Retransmits sent|Retransmitted bytes|archive-recorder total write bytes|archive-recorder max write|Receiver max cycle|Cluster container max cycle" \
+      "$evidence/node-0-aeron-stat.txt" 2>/dev/null || true
+    echo "--- client counters"
+    grep -E "Bytes sent|NAKs received|Retransmits sent|Retransmitted bytes|Sender flow control" \
+      "$evidence/client-aeron-stat.txt" 2>/dev/null || true
+    echo "--- sampler tail"
+    tail -3 "$OUT/sampler-n1.log" 2>/dev/null || true
+  } > "$OUT/SUMMARY.txt"
+  tar czf "$ROOT/${tag}.tgz" -C "$(dirname "$OUT")" "$(basename "$OUT")"
+  mkdir -p /root/soak-backup
+  cp -f "$ROOT/${tag}.tgz" /root/soak-backup/
+  echo "backup: $ROOT/${tag}.tgz"
+  md5sum "$ROOT/${tag}.tgz"
+}
+
 samples=$(grep -aE "Total count" "$OUT/bench.log" | tail -1 | sed -E 's/.*= *([0-9]+).*/\1/')
 p50=$(awk '/^Histogram \[/{n=1} n && / 0\.500000000000 /{print $1; exit}' "$OUT/bench.log")
 p99=$(awk '/^Histogram \[/{n=1} n && / 0\.990625000000 /{print $1; exit}' "$OUT/bench.log")
 mx=$(grep -aE "#\[Max" "$OUT/bench.log" | tail -1 | sed -E 's/.*Max *= *([0-9.]+).*/\1/')
 warns=$(grep -acE "\*\*\* WARNING|\.FAIL" "$OUT/bench.log")
+
+backup_and_summary
 
 note "soak done rc=${rc} samples=${samples:-?} p50=${p50:-?} p99=${p99:-?} max=${mx:-?} warns=${warns}"
 note "output: ${OUT}"
