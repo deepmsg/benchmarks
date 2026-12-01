@@ -119,7 +119,7 @@ cleanup()
       pkill -KILL -f "[d]eepmsg-(driver|archive|cluster-node|clustered-service-container)" 2>/dev/null
       pkill -KILL -x aeronmd 2>/dev/null
       pkill -KILL -f "[i]o.aeron" 2>/dev/null
-      rm -rf /dev/shm/aeron /data/p3a/cluster /data/p3a/archive
+      rm -rf /dev/shm/aeron /dev/shm/p3a /data/p3a/cluster /data/p3a/archive
       true' || echo "cleanup ${ip} failed"
   done
 }
@@ -132,13 +132,49 @@ arm_args()
     cpp-nopin) echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
     cpp-r16)   echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
     cpp-v1)    echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
+    cpp-v1-fast) echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
+    cpp-v1-base) echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
+    cpp-main)  echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
+    cpp-patch) echo "--client-drivers java --server-drivers embedded --server-impl cpp --server-driver-mode embedded" ;;
     rust)      echo "--client-drivers java --server-drivers embedded --server-impl rust --server-driver-mode embedded" ;;
+    rust-old)  echo "--client-drivers java --server-drivers embedded --server-impl rust --server-driver-mode embedded" ;;
+    rust-set)  echo "--client-drivers java --server-drivers embedded --server-impl rust --server-driver-mode embedded" ;;
+    rust-main) echo "--client-drivers java --server-drivers embedded --server-impl rust --server-driver-mode embedded" ;;
     *)         return 1 ;;
   esac
 }
 
 # The cell's `pin` comes from this variable on the harness side.
 arm_pin() { [[ "$1" == "cpp-nopin" ]] && echo 0 || echo 1; }
+
+# Which `deepmsg-cluster-node` binary the cell runs. The syscall-path
+# experiment arms (2026-11-29) swap only this binary -- the driver is embedded
+# in it; every other arm keeps the deployed one.
+arm_cluster_node()
+{
+  case "$1" in
+    cpp-v1-fast) echo /opt/deepmsg-test/bin/deepmsg-cluster-node-fast ;;
+    cpp-v1-base) echo /opt/deepmsg-test/bin/deepmsg-cluster-node-base ;;
+    cpp-main)    echo /opt/deepmsg-test/bin/deepmsg-cluster-node-main ;;
+    cpp-patch)   echo /opt/deepmsg-test/bin/deepmsg-cluster-node-patch ;;
+    *)           echo "${DEEPMSG_CPP_CLUSTER_NODE}" ;;
+  esac
+}
+
+# Which Rust binaries the cell runs. `rust-main` is the build that carries the
+# 2026-11-30 ingress/image fixes; `rust-set` is the PR #190 send-batch build;
+# `rust-old` is the pre-#189 stock build kept for the A/B. Every other arm is
+# the env's default. The directory holds driver, archive, node, container and
+# cnc-dump under their usual names.
+arm_rust_bin_dir()
+{
+  case "$1" in
+    rust-old)  echo /opt/deepmsg-test/rust-bin-dpdk.bak-2026-11-30-diag ;;
+    rust-set)  echo /opt/deepmsg-test/bin-rust-set ;;
+    rust-main) echo /opt/deepmsg-test/rust-bin-main191 ;;
+    *)         dirname "${DEEPMSG_RUST_DRIVER:-/opt/deepmsg-test/rust-bin-dpdk/deepmsg-driver}" ;;
+  esac
+}
 
 # The C receiver's `recvmmsg` vlen is the receive call's shape, not a size:
 #   cpp-r16  vlen=16, the batched path (tested 2026-11-29: no effect, the
@@ -154,6 +190,10 @@ arm_receiver_io_vector()
   case "$1" in
     cpp-r16) echo 16 ;;
     cpp-v1)  echo 1 ;;
+    cpp-v1-fast) echo 1 ;;
+    cpp-v1-base) echo 1 ;;
+    cpp-main)  echo 1 ;;
+    cpp-patch) echo 1 ;;
     *)       echo "" ;;
   esac
 }
@@ -184,11 +224,27 @@ run_cell()
   local start_epoch
   start_epoch=$(date +%s)
   echo "===== ${name} $(stamp)"
+  # Where this arm's binaries live. The env carries the default Rust paths;
+  # a named Rust arm overrides them from its own directory. The C++ arms only
+  # swap the cluster node (the driver is embedded in it).
+  local rust_dir="" cnc_dump="${DEEPMSG_CNC_DUMP:-/opt/deepmsg-test/bin/cnc-dump}"
+  case "$arm" in
+    rust|rust-old|rust-set|rust-main)
+      rust_dir=$(arm_rust_bin_dir "$arm")
+      cnc_dump="${rust_dir}/cnc-dump"
+      ;;
+  esac
   # shellcheck disable=SC2086
   BENCH_DOWNLOAD_DIR="$dl" RUNS=1 ITERATIONS="$iters" WARMUP_ITERATIONS="$WARMUP" \
     MESSAGE_RATE="$rate" WARMUP_MESSAGE_RATE="$WARMUP_RATE" MESSAGE_LENGTH="$MESSAGE_LENGTH" BURST_SIZE=1 \
     DEEPMSG_PIN="$(arm_pin "$arm")" \
     AERON_RECEIVER_IO_VECTOR_CAPACITY="$(arm_receiver_io_vector "$arm")" \
+    DEEPMSG_CPP_CLUSTER_NODE="$(arm_cluster_node "$arm")" \
+    DEEPMSG_RUST_DRIVER="${rust_dir:+${rust_dir}/deepmsg-driver}" \
+    DEEPMSG_RUST_ARCHIVE="${rust_dir:+${rust_dir}/deepmsg-archive}" \
+    DEEPMSG_RUST_CLUSTER_NODE="${rust_dir:+${rust_dir}/deepmsg-cluster-node}" \
+    DEEPMSG_RUST_CONTAINER="${rust_dir:+${rust_dir}/deepmsg-clustered-service-container}" \
+    DEEPMSG_CNC_DUMP="${cnc_dump}" \
     timeout 900 "$BENCH" $(arm_args "$arm") --file-sync-level 0 --mtu 1408 >"$log" 2>&1
   rc=$?
   elapsed=$(( $(date +%s) - start_epoch ))
