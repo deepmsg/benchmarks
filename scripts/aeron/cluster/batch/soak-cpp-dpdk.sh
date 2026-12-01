@@ -115,6 +115,18 @@ backup_and_summary()
     tar xzOf "$f" --wildcards "*/cluster-${n}-aeron-stat.txt" > "$evidence/${n}-aeron-stat.txt" 2>/dev/null || true
     tar xzOf "$f" --wildcards "*/cluster-${n}-loss-stat.txt" > "$evidence/${n}-loss-stat.txt" 2>/dev/null || true
     tar xzOf "$f" --wildcards "*/benchmarks-*.log" > "$evidence/${n}-bench.log" 2>/dev/null || true
+    # The cpp arm's launcher uses the four-verb cell layout: node-<id>/
+    # counters.txt, node.log, container.log, cell.properties. The Java arm's
+    # layout has the cluster-node-<id>-aeron-stat.txt above. Extract both so a
+    # missing file is a missing file, not a silently empty reading.
+    if [[ "$n" == node-* ]]
+    then
+      local idx=${n#node-}
+      tar xzOf "$f" --wildcards "*/node-${idx}/counters.txt" > "$evidence/${n}-counters.txt" 2>/dev/null || true
+      tar xzOf "$f" --wildcards "*/node-${idx}/node.log" > "$evidence/${n}-node.log" 2>/dev/null || true
+      tar xzOf "$f" --wildcards "*/node-${idx}/container.log" > "$evidence/${n}-container.log" 2>/dev/null || true
+      tar xzOf "$f" --wildcards "*/node-${idx}/cell.properties" > "$evidence/${n}-cell.properties" 2>/dev/null || true
+    fi
   done
   archive_bytes=$(ssh -i "$SSH_KEY_FILE" -o BatchMode=yes "root@${LEADER}" \
     'du -sb /data/p3a/archive 2>/dev/null | awk "{print \$1}"')
@@ -123,8 +135,8 @@ backup_and_summary()
     echo "rc=${rc} samples=${samples:-?} p50=${p50:-?} p99=${p99:-?} max=${mx:-?} warns=${warns}"
     echo "leader_archive_bytes=${archive_bytes:-?}"
     echo "--- leader counters"
-    grep -E "Bytes sent|Bytes received|NAKs sent|Retransmits sent|Retransmitted bytes|archive-recorder total write bytes|archive-recorder max write|Receiver max cycle|Cluster container max cycle" \
-      "$evidence/node-0-aeron-stat.txt" 2>/dev/null || true
+    grep -E "Bytes sent|Bytes received|NAKs sent|Retransmits sent|Retransmitted bytes|archive-recorder total write bytes|archive-recorder max write|Receiver max cycle|Cluster container max cycle|Cluster Errors|Cluster election count|Cluster node role|Cluster Container Errors|Cluster commit-pos" \
+      "$evidence/node-0-counters.txt" "$evidence/node-0-aeron-stat.txt" 2>/dev/null || true
     echo "--- client counters"
     grep -E "Bytes sent|NAKs received|Retransmits sent|Retransmitted bytes|Sender flow control" \
       "$evidence/client-aeron-stat.txt" 2>/dev/null || true

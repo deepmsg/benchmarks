@@ -46,7 +46,7 @@ cp -a "$ROOT"/after-*.sh "$DEST/harness/" 2>/dev/null || true
     tar czf "$DEST/results/matrix-2026-12-01.tgz" -T -
 ) 2>/dev/null || true
 
-cp -a "$ROOT/results/soak" "$DEST/soak/" 2>/dev/null || true
+cp -a "$ROOT/results/soak/." "$DEST/soak/" 2>/dev/null || true
 cp -a /root/soak-backup "$DEST/soak/" 2>/dev/null || true
 
 (
