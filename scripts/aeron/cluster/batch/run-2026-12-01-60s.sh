@@ -135,7 +135,7 @@ preflight()
   (
     # shellcheck disable=SC1090
     source "$env"
-    local n var ip src root
+    local n var ip src root fstype
     for ((n = 0; n < CLUSTER_SIZE; n++))
     do
       var="SSH_CLUSTER_NODE${n}"
@@ -144,12 +144,19 @@ preflight()
         'findmnt -n -o SOURCE --target /data 2>/dev/null')
       root=$(ssh -i "$SSH_KEY_FILE" -o BatchMode=yes "root@${ip}" \
         'findmnt -n -o SOURCE --target / 2>/dev/null')
+      fstype=$(ssh -i "$SSH_KEY_FILE" -o BatchMode=yes "root@${ip}" \
+        'findmnt -n -o FSTYPE --target /data 2>/dev/null')
       if [[ -z "${src}" || "${src}" == "${root}" ]]
       then
         echo "member${n} ${ip}: /data is not a separate mount (src=${src:-none} root=${root:-?})" >&2
         exit 1
       fi
-      echo "  member${n} ${ip}: /data <- ${src}"
+      if [[ "${fstype}" != "xfs" ]]
+      then
+        echo "member${n} ${ip}: /data is ${fstype:-unknown}, not XFS" >&2
+        exit 1
+      fi
+      echo "  member${n} ${ip}: /data <- ${src} (xfs)"
     done
   ) || { echo "preflight failed" >&2; exit 1; }
 }

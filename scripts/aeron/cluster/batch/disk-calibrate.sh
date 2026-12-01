@@ -42,6 +42,17 @@ lsblk -o NAME,SIZE,TYPE,MOUNTPOINT,MODEL 2>/dev/null | sed 's/^/  /'
 root_src=$(findmnt -n -o SOURCE --target / 2>/dev/null)
 [[ "${src}" != "${root_src}" ]] || fail "$MNT is the root filesystem; the data disk is not mounted"
 
+# The batch requires XFS on the data volume (the archive's large sequential
+# writes; same recommendation as the reference's deployment notes).
+fstype=$(findmnt -n -o FSTYPE --target "$MNT" 2>/dev/null)
+say "fstype: ${fstype:-?}"
+[[ "${fstype}" == "xfs" ]] || \
+  fail "$MNT is not XFS (fstype=${fstype:-?}); create it with mkfs.xfs and mount it at $MNT"
+if command -v xfs_info >/dev/null 2>&1
+then
+  xfs_info "$MNT" 2>/dev/null | sed 's/^/  /'
+fi
+
 mkdir -p "$DIR" || fail "cannot create $DIR"
 trap 'rm -f "$FILE"' EXIT
 
