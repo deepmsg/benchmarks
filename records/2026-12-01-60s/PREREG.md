@@ -87,6 +87,23 @@ The members' `eth1` is bound to vfio; the Java `ref` arm cannot run while bound;
 - **storage-limited**: NAK=0 and flow control normal, but the recorder stalls or
   the disk misses the rate. Reported separately; never used as a media ceiling.
 
+### 4.1 Deviations recorded during the run
+
+The Java arm was dropped from four wall-probing tiers **after** the batch
+started, because the 32 B 1M cells (both rounds) booked whole but sat at a
+2.65–2.70 ms repair plateau: the ceiling was already established below 1M, and
+the higher tiers could only add another back-pressure cell.
+
+| size | rates without `ref` | CSV |
+|---|---|---|
+| 32 B | 2000K / 2800K / 3000K | `32B-udp-3arm-high-60s.csv` |
+| 288 B | 850K / 900K | `288B-udp-3arm-high-60s.csv` |
+
+Those tiers are **three-arm** (`rust-main cpp-main cpp-patch`). Every other
+tier keeps all four arms. The split is in the CSV name so a reader cannot
+mistake a three-arm table for a four-arm one. The three-arm Latin rotation is
+the matrix's usual shift over the three names.
+
 ## 6. Analysis rules
 
 - Two rounds, Latin rotation. A difference is reported only if both rounds have
