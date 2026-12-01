@@ -99,6 +99,11 @@ the higher tiers could only add another back-pressure cell.
 | 32 B | 2000K / 2800K / 3000K | `32B-udp-3arm-high-60s.csv` |
 | 288 B | 850K / 900K | `288B-udp-3arm-high-60s.csv` |
 
+One wall probe was shortened rather than dropped: **1024 B 250K ran one round
+only**. The r1 cells booked 70–92% with `warnings=1` on all four arms (rust
+91.7%, cpp-main 88.2%, cpp-patch 88.3%, ref 70.2%), so r2 could only repeat a
+back-pressure cell; the tier is reported as a one-round wall probe.
+
 Those tiers are **three-arm** (`rust-main cpp-main cpp-patch`). Every other
 tier keeps all four arms. The split is in the CSV name so a reader cannot
 mistake a three-arm table for a four-arm one. The three-arm Latin rotation is
