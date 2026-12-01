@@ -74,11 +74,11 @@ md5_of() { [[ -f "$1" ]] && md5sum "$1" | awk '{print $1}' || echo missing; }
 
 run_matrix()
 {
-  local size=$1 arm_list=$2 rates=$3 env=$4 csv=$5 discard_arm=$6
+  local size=$1 arm_list=$2 rates=$3 env=$4 csv=$5 discard_arm=$6 discard_cells=${7:-1}
   C6_ENV="$env" MESSAGE_LENGTH="$size" \
     RATES="$rates" ARMS="$arm_list" ROUNDS="$ROUNDS" \
     ITERATIONS="$ITERS" WARMUP="$WARMUP" \
-    DISCARD_CELLS=1 DISCARD_ARM="$discard_arm" CONFIRM_RATES=" " \
+    DISCARD_CELLS="$discard_cells" DISCARD_ARM="$discard_arm" CONFIRM_RATES=" " \
     CSV="$csv" \
     AERON_NETWORK_PUBLICATION_MAX_MESSAGES_PER_SEND=4 \
     AERON_SENDER_IO_VECTOR_CAPACITY=4 \
@@ -90,11 +90,39 @@ part_udp()
   note "Part 1: UDP four arms, 60 s, archive on /data"
   preflight "$C6_ENV"
   local size csv
+  local header="rate,arm,round,rc,samples,p50_us,p99_us,max_us,warnings,disk_mb_s,start"
   for size in $SIZES
   do
-    csv="$LOGDIR/${size}B-udp-4arm-60s.csv"
-    [[ -f "$csv" ]] || echo "rate,arm,round,rc,samples,p50_us,p99_us,max_us,warnings,disk_mb_s,start" > "$csv"
-    run_matrix "$size" "ref rust-main cpp-main cpp-patch" "$(rates_for "$size")" "$C6_ENV" "$csv" ref
+    case "$size" in
+      32)
+        # The Java arm's 32 B ceiling sits below 1000K on every boot measured
+        # (2026-12-01: 1M is already a 2.6 ms repair plateau). Above 1M only the
+        # three issue-less arms run; the CSV is separate so the missing arm is
+        # visible in the file name.
+        csv="$LOGDIR/32B-udp-4arm-60s.csv"
+        [[ -f "$csv" ]] || echo "$header" > "$csv"
+        run_matrix 32 "ref rust-main cpp-main cpp-patch" "501K 1000K" "$C6_ENV" "$csv" ref 1
+        csv="$LOGDIR/32B-udp-3arm-high-60s.csv"
+        [[ -f "$csv" ]] || echo "$header" > "$csv"
+        run_matrix 32 "rust-main cpp-main cpp-patch" "2000K 2800K 3000K" "$C6_ENV" "$csv" cpp 0
+        ;;
+      288)
+        # 850K/900K are the C++/Rust wall; the Java arm there is a known
+        # back-pressure case. Keep the Java arm on the three rates where its
+        # ceiling and plateau live.
+        csv="$LOGDIR/288B-udp-4arm-60s.csv"
+        [[ -f "$csv" ]] || echo "$header" > "$csv"
+        run_matrix 288 "ref rust-main cpp-main cpp-patch" "250K 600K 700K" "$C6_ENV" "$csv" ref 1
+        csv="$LOGDIR/288B-udp-3arm-high-60s.csv"
+        [[ -f "$csv" ]] || echo "$header" > "$csv"
+        run_matrix 288 "rust-main cpp-main cpp-patch" "850K 900K" "$C6_ENV" "$csv" cpp 0
+        ;;
+      *)
+        csv="$LOGDIR/${size}B-udp-4arm-60s.csv"
+        [[ -f "$csv" ]] || echo "$header" > "$csv"
+        run_matrix "$size" "ref rust-main cpp-main cpp-patch" "$(rates_for "$size")" "$C6_ENV" "$csv" ref 1
+        ;;
+    esac
   done
 }
 
