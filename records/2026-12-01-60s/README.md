@@ -50,7 +50,19 @@ The CSVs land in `<root>/logs/2026-12-01-60s/` and are rerun-safe: a
    route on `eth1`, `/dev/shm` 32G. A `eth1` link bounce resets the IRQ
    affinities without a reboot (2026-12-01: 12:55 → 13:08) — re-run init.
 2. The 500 GiB ESSD AutoPL data disk is attached to n1–n3 and mounted at
-   `/data`, provisioned 30,000 IOPS, **burst off**. `disk-calibrate.sh /data`
+   `/data`, provisioned 30,000 IOPS, **burst off**, **formatted XFS** and mounted
+   with `noatime`. Verify the device is the new 500 GiB disk (not the root
+   device) before formatting:
+
+   ```bash
+   lsblk -o NAME,SIZE,TYPE,MOUNTPOINT,MODEL      # confirm the new 500G device
+   mkfs.xfs -f /dev/<new-device>
+   mkdir -p /data
+   mount -o noatime /dev/<new-device> /data
+   # persist by UUID in /etc/fstab so a restart does not lose the mount
+   ```
+
+   `disk-calibrate.sh /data` refuses a root filesystem or a non-XFS mount, and
    must report ≥704 MB/s sustained before any cell runs.
 3. The six binaries are staged where the matrix arms name them:
    `/opt/deepmsg-test/bin/deepmsg-cluster-node-{main,patch}`,
