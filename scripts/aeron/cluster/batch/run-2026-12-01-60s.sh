@@ -70,6 +70,22 @@ dpdk_rates_for()
   esac
 }
 
+# The 1024 B Java arm continues to 200K/250K only if its 150K cells are clean:
+# both rounds booked whole, rc=0, no warning, p50 in the RTT class (<=500 us).
+# If either round is a repair plateau or a back-pressure cell, the two wall
+# tiers are run with the three issue-less arms.
+java_clean_at_150k()
+{
+  local csv=$1
+  awk -F, '
+    $1 == "150K" && $2 == "ref" {
+      n++
+      if ($4 != 0 || $9 != 0 || $5 + 0 < 9000000 || $6 + 0 > 500) bad = 1
+    }
+    END { exit (n == 2 && !bad) ? 0 : 1 }
+  ' "$csv"
+}
+
 md5_of() { [[ -f "$1" ]] && md5sum "$1" | awk '{print $1}' || echo missing; }
 
 run_matrix()
@@ -116,6 +132,22 @@ part_udp()
         csv="$LOGDIR/288B-udp-3arm-high-60s.csv"
         [[ -f "$csv" ]] || echo "$header" > "$csv"
         run_matrix 288 "rust-main cpp-main cpp-patch" "850K 900K" "$C6_ENV" "$csv" cpp 0
+        ;;
+      1024)
+        # 1 message = 1 datagram, so the Java arm's datagram-rate ceiling
+        # (~150k pps) and the C++/Rust wall (~200-250k pps) are the sides of
+        # this grid. The 150K cells decide whether Java runs the two wall tiers.
+        csv="$LOGDIR/1024B-udp-4arm-60s.csv"
+        [[ -f "$csv" ]] || echo "$header" > "$csv"
+        run_matrix 1024 "ref rust-main cpp-main cpp-patch" "50K 100K 150K" "$C6_ENV" "$csv" ref 1
+        if java_clean_at_150k "$csv"
+        then
+          run_matrix 1024 "ref rust-main cpp-main cpp-patch" "200K 250K" "$C6_ENV" "$csv" ref 0
+        else
+          csv="$LOGDIR/1024B-udp-3arm-high-60s.csv"
+          [[ -f "$csv" ]] || echo "$header" > "$csv"
+          run_matrix 1024 "rust-main cpp-main cpp-patch" "200K 250K" "$C6_ENV" "$csv" cpp 0
+        fi
         ;;
       *)
         csv="$LOGDIR/${size}B-udp-4arm-60s.csv"
