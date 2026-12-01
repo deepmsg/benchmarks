@@ -144,6 +144,21 @@ arm_args()
   esac
 }
 
+# Which rust binaries the cell runs: the deployed build, the pre-PR-189
+# stock build kept as a backup, or the 2026-11-30 build that reads
+# `aeron.network.publication.max.messages.per.send` (before it, the setting
+# was ignored and the batch was always the default four). Every other arm is
+# unaffected (default).
+arm_rust_bin_dir()
+{
+  case "$1" in
+    rust-old) echo /opt/deepmsg-test/rust-bin-dpdk.bak-2026-11-30-diag ;;
+    rust-set) echo /opt/deepmsg-test/bin-rust-set ;;
+    rust-main) echo /opt/deepmsg-test/rust-bin-main191 ;;
+    *)        dirname "${DEEPMSG_RUST_DRIVER:-/opt/deepmsg-test/rust-bin-dpdk/deepmsg-driver}" ;;
+  esac
+}
+
 # The cell's `pin` comes from this variable on the harness side.
 arm_pin() { [[ "$1" == "cpp-nopin" ]] && echo 0 || echo 1; }
 
@@ -158,21 +173,6 @@ arm_cluster_node()
     cpp-main)    echo /opt/deepmsg-test/bin/deepmsg-cluster-node-main ;;
     cpp-patch)   echo /opt/deepmsg-test/bin/deepmsg-cluster-node-patch ;;
     *)           echo "${DEEPMSG_CPP_CLUSTER_NODE}" ;;
-  esac
-}
-
-# Which Rust binaries the cell runs. `rust-main` is the build that carries the
-# 2026-11-30 ingress/image fixes; `rust-set` is the PR #190 send-batch build;
-# `rust-old` is the pre-#189 stock build kept for the A/B. Every other arm is
-# the env's default. The directory holds driver, archive, node, container and
-# cnc-dump under their usual names.
-arm_rust_bin_dir()
-{
-  case "$1" in
-    rust-old)  echo /opt/deepmsg-test/rust-bin-dpdk.bak-2026-11-30-diag ;;
-    rust-set)  echo /opt/deepmsg-test/bin-rust-set ;;
-    rust-main) echo /opt/deepmsg-test/rust-bin-main191 ;;
-    *)         dirname "${DEEPMSG_RUST_DRIVER:-/opt/deepmsg-test/rust-bin-dpdk/deepmsg-driver}" ;;
   esac
 }
 
@@ -224,27 +224,16 @@ run_cell()
   local start_epoch
   start_epoch=$(date +%s)
   echo "===== ${name} $(stamp)"
-  # Where this arm's binaries live. The env carries the default Rust paths;
-  # a named Rust arm overrides them from its own directory. The C++ arms only
-  # swap the cluster node (the driver is embedded in it).
-  local rust_dir="" cnc_dump="${DEEPMSG_CNC_DUMP:-/opt/deepmsg-test/bin/cnc-dump}"
-  case "$arm" in
-    rust|rust-old|rust-set|rust-main)
-      rust_dir=$(arm_rust_bin_dir "$arm")
-      cnc_dump="${rust_dir}/cnc-dump"
-      ;;
-  esac
   # shellcheck disable=SC2086
   BENCH_DOWNLOAD_DIR="$dl" RUNS=1 ITERATIONS="$iters" WARMUP_ITERATIONS="$WARMUP" \
     MESSAGE_RATE="$rate" WARMUP_MESSAGE_RATE="$WARMUP_RATE" MESSAGE_LENGTH="$MESSAGE_LENGTH" BURST_SIZE=1 \
     DEEPMSG_PIN="$(arm_pin "$arm")" \
     AERON_RECEIVER_IO_VECTOR_CAPACITY="$(arm_receiver_io_vector "$arm")" \
     DEEPMSG_CPP_CLUSTER_NODE="$(arm_cluster_node "$arm")" \
-    DEEPMSG_RUST_DRIVER="${rust_dir:+${rust_dir}/deepmsg-driver}" \
-    DEEPMSG_RUST_ARCHIVE="${rust_dir:+${rust_dir}/deepmsg-archive}" \
-    DEEPMSG_RUST_CLUSTER_NODE="${rust_dir:+${rust_dir}/deepmsg-cluster-node}" \
-    DEEPMSG_RUST_CONTAINER="${rust_dir:+${rust_dir}/deepmsg-clustered-service-container}" \
-    DEEPMSG_CNC_DUMP="${cnc_dump}" \
+    DEEPMSG_RUST_DRIVER="$(arm_rust_bin_dir "$arm")/deepmsg-driver" \
+    DEEPMSG_RUST_ARCHIVE="$(arm_rust_bin_dir "$arm")/deepmsg-archive" \
+    DEEPMSG_RUST_CLUSTER_NODE="$(arm_rust_bin_dir "$arm")/deepmsg-cluster-node" \
+    DEEPMSG_RUST_CONTAINER="$(arm_rust_bin_dir "$arm")/deepmsg-clustered-service-container" \
     timeout 900 "$BENCH" $(arm_args "$arm") --file-sync-level 0 --mtu 1408 >"$log" 2>&1
   rc=$?
   elapsed=$(( $(date +%s) - start_epoch ))
