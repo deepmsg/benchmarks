@@ -44,7 +44,7 @@ placeholder to be guessed later. The PREREG's claims depend on it.
 | item | value |
 |---|---|
 | device / model / size | |
-| filesystem / mount options | |
+| filesystem / mount options | XFS / noatime (record the exact `findmnt` line) |
 | provisioned IOPS / burst | 30,000 / off |
 | 8 GiB direct write | MB/s |
 | 60 s sustained write (n1 / n2 / n3) | MB/s |

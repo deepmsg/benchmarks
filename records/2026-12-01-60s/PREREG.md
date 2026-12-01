@@ -41,6 +41,7 @@ amplification is therefore 1× the archive rate, not 2×.**
 | item | value |
 |---|---|
 | disk | 500 GiB ESSD AutoPL attached to n1–n3, mounted at `/data` |
+| filesystem | **XFS** (`mkfs.xfs`, mounted with `noatime`); the batch refuses a non-XFS `/data` |
 | provisioned | **30,000 IOPS** (~469 MB/s provisioned + 350 baseline ≈ **819 MB/s**) |
 | burst | **off** (a burst-assisted cell is not a ceiling reading) |
 | calibration | `disk-calibrate.sh /data`: 8 GiB `oflag=direct` + 60 s sustained; target **≥704 MB/s** |
