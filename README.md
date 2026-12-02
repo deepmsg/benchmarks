@@ -4,12 +4,12 @@ This project is a collection of the various benchmarks primarily targeting the [
 The benchmarks can be divided into two major categories:
 - [Messaging (remote) benchmarks](#remote-benchmarks-multiple-machines).
 
-    The core of the remote benchmarks is implemented by the [`LoadTestRig`](https://github.com/aeron-io/benchmarks/blob/master/benchmarks-api/src/main/java/uk/co/real_logic/benchmarks/remote/LoadTestRig.java)
+    The core of the remote benchmarks is implemented by the [`LoadTestRig`](benchmarks-api/src/main/java/io/aeron/benchmarks/LoadTestRig.java)
     class which is a benchmarking harness that is sending messages to the remote node(s) and timing the responses as
     they are received. During a test run the `LoadTestRig` sends messages at the specified fixed rate with the specified
     payload size and the burst size. In the end it produces a latency histogram for an entire test run.
 
-    The `LoadTestRig` relies on the implementation of the [`MessageTransceiver`](https://github.com/aeron-io/benchmarks/blob/master/benchmarks-api/src/main/java/uk/co/real_logic/benchmarks/remote/MessageTransceiver.java)
+    The `LoadTestRig` relies on the implementation of the [`MessageTransceiver`](benchmarks-api/src/main/java/io/aeron/benchmarks/MessageTransceiver.java)
     abstract class which is responsible for sending and receiving messages to/from the remote node.
 
     *NB: These benchmarks are written in Java, but they can target systems in other languages provided there is a
