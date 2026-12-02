@@ -9,9 +9,12 @@ heavy recordings) on `/data`.
 |---|---|
 | `PREREG.md` | the matrices, the labels and the analysis rules, fixed before the first cell |
 | `RUN-INFO.md` | the session record: boot, gate, binaries + md5, env md5, disk calibration, node state |
-| `UDP-4ARM.md` | Part 1 results, to be written after the UDP batch |
-| `DPDK.md` | Part 2 results, to be written after the DPDK batch |
+| `UDP-4ARM.md` | Part 1 results, the UDP four-arm 60 s matrices |
+| `DPDK.md` | Part 2 results, the DPDK two-arm 60 s matrices |
+| `SOAK.md` | the 30 minute cpp DPDK soak |
 | `logs/*.csv` | one row per cell, copied from the ctrl after the batch |
+| `logs/boundary-cells-counters.csv` | the boundary cells' NAK / flow-control / cluster-error counters |
+| `logs/soak-*.txt` | the soak summary, sampler and selected counter lines |
 | `logs/<cell>-aeron-stat.txt` etc. | selected evidence for the cells that carry the conclusion |
 
 ## How to run
