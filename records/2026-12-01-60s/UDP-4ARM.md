@@ -1,6 +1,7 @@
 # Part 1 — UDP, 60 s cells, four arms
 
-Session: 2026-12-01, boot 16:16, gate **PASS** `10M/10M` p50 **2,600.959 µs**
+Session: 2026-12-01, four `ecs.c9i.8xlarge` Spot machines (three members,
+one client), boot 16:16, gate **PASS** `10M/10M` p50 **2,600.959 µs**
 (`session-baseline.txt`). Archive on the 500 GiB AutoPL data disk (`/data`,
 XFS), provisioned 30k IOPS, burst off; 60 s measure + 30 s warmup; 2 rounds;
 sender 4/4; cpp arms `receiver.io.vector.capacity=1`; all arms `so_rcvbuf=2m`.
