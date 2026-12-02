@@ -1,0 +1,41 @@
+soak 20261201-220415-288b-600K-1800s: 288 B, 600K, 1800 s, archive on /data
+rc=0 samples=1080000000 p50=102.079 p99=175.871 max=1246.207 warns=0
+leader_archive_bytes=380508307470
+--- leader counters (node-0)
+     5     0                     0               5  NAKs sent
+     6     0                     0               6  NAKs received
+    11     0                     0              11  Retransmits sent
+    12     0                     0              12  Flow control under runs
+    13     0                     0              13  Flow control over runs
+    15     0                     0              15  Errors: version=1.54.2 commit=481d4271ad
+    16     0                     1              16  Short sends
+    30     0                527929              30  Receiver max cycle time doing its work in ns: DEDICATED
+    36     0                     0              36  Retransmitted bytes
+    69   105                681218               5  archive-recorder max write time in ns - archiveId=23
+    70   106          380424181728               6  archive-recorder total write bytes - archiveId=23
+    71   107          594715524981               7  archive-recorder total write time in ns - archiveId=23
+    84   212                974872              20  Cluster Errors - clusterId=0 version=1.54.2 commit=481d4271ad
+    87   238                     1              23  Cluster election count - clusterId=0
+    89   201                     2              25  Cluster node role - clusterId=0
+    90   203          380424363200              26  Cluster commit-pos: - clusterId=0
+   123   215                     0              50  Cluster Container Errors - clusterId=0 serviceId=0 version=0.1.0 commit=deepmsg-cpp
+   124   218                925902              51  Cluster container max cycle time in ns - clusterId=0 serviceId=0
+   163     5          380428353664              62  rcv-pos: 62 1316382230 101 aeron:udp?endpoint=10.42.0.x:20000
+--- followers
+/root/c6-cluster-bench-2026-11-27/results/soak/20261201-220415-288b-600K-1800s/evidence/node-1-counters.txt:    70   106          380424181728               6  archive-recorder total write bytes - archiveId=23
+/root/c6-cluster-bench-2026-11-27/results/soak/20261201-220415-288b-600K-1800s/evidence/node-2-counters.txt:    70   106          380424181728               6  archive-recorder total write bytes - archiveId=23
+--- client counters
+  0:      380,428,356,704 - Bytes sent
+  6:                    0 - NAKs received
+ 11:                    0 - Retransmits sent
+ 15:                    0 - Errors: version=1.54.2 commit=481d4271ad
+ 18:                    0 - Sender flow control limits, i.e. back-pressure events
+ 36:                    0 - Retransmitted bytes
+--- sampler tail
+22:35:28 rss_kb=-1 threads=-1 cpu_ticks=-1 archive_bytes=380508307470 disk_sectors=5118940598
+22:36:28 rss_kb=-1 threads=-1 cpu_ticks=-1 archive_bytes=380508307470 disk_sectors=5121138476
+22:37:28 rss_kb=-1 threads=-1 cpu_ticks=-1 archive_bytes=380508307470 disk_sectors=5121138569
+--- note
+Cluster Errors is the cpp arm's counter and scales with message count
+(20,182 at 42M msgs; 30,324 at 72M; 974,872 at 1.08B). The driver
+Errors, Container Errors and the client Errors are 0; it is not a run failure.
