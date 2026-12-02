@@ -1,5 +1,10 @@
 # Benchmarks — deepmsg integration branch
 
+> End-to-end cluster and kernel-bypass media records, and the batch harnesses
+> that produced them, for [deepmsg (Rust)](https://github.com/deepmsg/deepmsg)
+> and [deepmsg-cpp (C++23)](https://github.com/deepmsg/deepmsg-cpp) against
+> Aeron 1.54.2. Jump to [Deepmsg results](#deepmsg-results).
+
 This project is a collection of the various benchmarks primarily targeting the [Aeron](https://github.com/aeron-io/aeron) project.
 The benchmarks can be divided into two major categories:
 - [Messaging (remote) benchmarks](#remote-benchmarks-multiple-machines).
@@ -24,32 +29,40 @@ The benchmarks can be divided into two major categories:
 ## Deepmsg results
 
 `master` mirrors `aeron-io/benchmarks`; this branch, `deepmsg/bench`, is the
-integration branch for deepmsg's cluster and media arms and for the records of
-the rounds they were measured in. The numbers below are readings from four
-`ecs.c9i.8xlarge` Spot machines (three cluster members and one client), not
-projections.
+integration branch for [`deepmsg`](https://github.com/deepmsg/deepmsg) (Rust)
+and [`deepmsg-cpp`](https://github.com/deepmsg/deepmsg-cpp) (C++23), and for the
+records of the rounds they were measured in. The numbers below are end-to-end
+readings from four `ecs.c9i.8xlarge` Spot machines — three cluster members and
+one remote client running the reference's Java `LoadTestRig` — not projections.
+Every cell is the cluster benchmark (scenario 4): client ingress, consensus and
+the replicated log (recorded by each member's archive), and the echo reply. The
+DPDK arms are deepmsg's own Apache-2.0 media (members on `vfio-pci`, client on
+kernel UDP), not Adaptive's proprietary C-DPDK extension.
 
-### 2026-12-01 — 60 s clean ceilings
+### 2026-12-01 — 60 s clean ceilings (msg/s)
 
-Session gate: `10M/10M` at p50 **2,600.959 µs**. The archive was on a 500 GiB
-AutoPL data disk (XFS, 30k IOPS, burst off); every cell was 60 s measure + 30 s
-warmup, two rounds. The ceiling is the last rate that books the whole stream
-with `warnings=0` and a p50 in the RTT class; a cell that books but sits in a
-millisecond tail is a long-tail cell, not a ceiling.
+Session gate: `10M/10M` at p50 **2,600.959 µs** (32 B, 1M msg/s for 10 s, the
+reference arm's host-health pre-check). Each member's archive wrote to a 500 GiB
+AutoPL data disk (XFS, 30k IOPS, burst off, `file-sync-level=0`); every cell was
+60 s measure + 30 s warmup, two rounds. The ceiling is the last rate that books
+the whole stream with `warnings=0`, `NAK=0` and a p50 in the RTT class; a cell
+that books but sits in a millisecond tail is a long-tail cell, not a ceiling.
 
 | arm | 32 B | 288 B | 1024 B |
 |---|---|---|---|
 | Java 1.54.2 (ref) | 501K (1M already a plateau) | 600K | 150K |
-| Rust main (#191) | 2.8M (3M bimodal) | 850K | 200K |
-| C++ main | 2.8M (3M back-pressure) | 700K (850K back-pressure) | 200K |
-| C++ patch (raw `recvfrom`/`sendto`) | 3.0M | 700K (850K booked, plateau) | 200K |
-| DPDK C++ | 4M | 1.2M | 400K |
-| DPDK Rust | 4M | 1.2M | 400K |
+| [Rust main](https://github.com/deepmsg/deepmsg) ([#191](https://github.com/deepmsg/deepmsg/pull/191)) | 2.8M (3M bimodal) | 850K | 200K |
+| [C++ main](https://github.com/deepmsg/deepmsg-cpp) | 2.8M (3M back-pressure) | 700K (850K back-pressure) | 200K |
+| [C++ patch](https://github.com/deepmsg/deepmsg-cpp) (raw `recvfrom`/`sendto`) | 3.0M | 700K (850K booked, plateau) | 200K |
+| [DPDK C++](https://github.com/deepmsg/deepmsg-cpp) | 4M | 1.2M | 400K |
+| [DPDK Rust](https://github.com/deepmsg/deepmsg) | 4M | 1.2M | 400K |
 
 The 60 s window is the harsher test: 32 B 3M and 288 B 850K were clean at 30 s,
-but at 60 s only the C++ patch arm and the Rust arm respectively book them. The
-DPDK ceiling is about 1.3–2× the UDP one. The full tables and the edge-cell
-tails are in [`records/2026-12-01-60s/UDP-4ARM.md`](records/2026-12-01-60s/UDP-4ARM.md)
+but at 60 s only the C++ patch arm and the Rust arm respectively book them.
+`C++ patch` is the same implementation with the fork's single-datagram path
+(raw `recvfrom`/`sendto`), a comparison arm rather than the product path. The
+DPDK ceiling is about 1.3–2× the native (Rust/C++) UDP ceiling. The full tables
+and the edge-cell tails are in [`records/2026-12-01-60s/UDP-4ARM.md`](records/2026-12-01-60s/UDP-4ARM.md)
 and [`records/2026-12-01-60s/DPDK.md`](records/2026-12-01-60s/DPDK.md).
 
 ### 30 minute soak
@@ -61,14 +74,20 @@ leader never changed (`Cluster election count=1`). The round's two counter gaps
 are documented in [`records/2026-12-01-60s/SOAK.md`](records/2026-12-01-60s/SOAK.md):
 `Cluster Errors` was leader-only and driven by transient commit-position
 back-pressure (974,872 over 1800 s), and DPDK `Bytes received` stayed at zero;
-both are fixed after the round in deepmsg-cpp PR #86 and PR #87. The data here
+both were fixed after the round in deepmsg-cpp
+[PR #86](https://github.com/deepmsg/deepmsg-cpp/pull/86) and
+[PR #87](https://github.com/deepmsg/deepmsg-cpp/pull/87). The data here
 predates those fixes.
 
-### 2026-11-27 — 1M–2M sweep
+### 2026-11-27 — 1M–2M sweep (32 B, c6)
 
-The earlier 10 s three-arm sweep (one cell per rate per arm, rotating order) put
-the sustained points at Java ≈ 1.43M, C++ ≈ 1.70M and Rust ≈ 1.95M msg/s on the
-c6 machines. It is a different session, window and media shape; see
+The earlier three-arm sweep ran 32 B cells on the four c6 machines, 10 s per
+cell and one cell per rate per arm in rotating order. It put the sustained
+points at Java ≈ 1.43M, C++ ≈ 1.70M and Rust ≈ 1.95M msg/s. This is not a
+before/after of the 12-01 grid: a different machine, a 10 s instead of a 60 s
+window, and no paired rounds or noise floor. In particular, the Java arm's
+~1.43M there and 501K here are different boots and windows, not a regression;
+the same holds for Rust (~1.95M then, 2.8M here). See
 [`records/2026-11-27-1m-2m/README.md`](records/2026-11-27-1m-2m/README.md) for
 the cells, the cold-start evidence and the caveats that travel with them.
 
@@ -91,6 +110,12 @@ The upstream remote-benchmark scenarios and the generic SSH runner are in
 The round's own files, including `PREREG.md`, `RUN-INFO.md`, the CSVs and the
 selected evidence, are under
 [`records/2026-12-01-60s/`](records/2026-12-01-60s/README.md).
+
+---
+
+> The rest of this file is the upstream `aeron-io/benchmarks` documentation,
+> kept close to verbatim so `master` merges without conflicts. It describes the
+> generic harness and the other scenarios; deepmsg-specific notes are marked.
 
 ## Systems under test
 
