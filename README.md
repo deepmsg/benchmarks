@@ -1,4 +1,4 @@
-# Benchmarks
+# Benchmarks — deepmsg integration branch
 
 This project is a collection of the various benchmarks primarily targeting the [Aeron](https://github.com/aeron-io/aeron) project.
 The benchmarks can be divided into two major categories:
@@ -20,6 +20,77 @@ The benchmarks can be divided into two major categories:
 
    A collection of the benchmarks that run on a single machine (e.g. Agrona ring buffer, Aeron IPC, Aeorn C++
    benchmarks, JDK queues etc.).
+
+## Deepmsg results
+
+`master` mirrors `aeron-io/benchmarks`; this branch, `deepmsg/bench`, is the
+integration branch for deepmsg's cluster and media arms and for the records of
+the rounds they were measured in. The numbers below are readings from four
+`ecs.c9i.8xlarge` Spot machines (three cluster members and one client), not
+projections.
+
+### 2026-12-01 — 60 s clean ceilings
+
+Session gate: `10M/10M` at p50 **2,600.959 µs**. The archive was on a 500 GiB
+AutoPL data disk (XFS, 30k IOPS, burst off); every cell was 60 s measure + 30 s
+warmup, two rounds. The ceiling is the last rate that books the whole stream
+with `warnings=0` and a p50 in the RTT class; a cell that books but sits in a
+millisecond tail is a long-tail cell, not a ceiling.
+
+| arm | 32 B | 288 B | 1024 B |
+|---|---|---|---|
+| Java 1.54.2 (ref) | 501K (1M already a plateau) | 600K | 150K |
+| Rust main (#191) | 2.8M (3M bimodal) | 850K | 200K |
+| C++ main | 2.8M (3M back-pressure) | 700K (850K back-pressure) | 200K |
+| C++ patch (raw `recvfrom`/`sendto`) | 3.0M | 700K (850K booked, plateau) | 200K |
+| DPDK C++ | 4M | 1.2M | 400K |
+| DPDK Rust | 4M | 1.2M | 400K |
+
+The 60 s window is the harsher test: 32 B 3M and 288 B 850K were clean at 30 s,
+but at 60 s only the C++ patch arm and the Rust arm respectively book them. The
+DPDK ceiling is about 1.3–2× the UDP one. The full tables and the edge-cell
+tails are in [`records/2026-12-01-60s/UDP-4ARM.md`](records/2026-12-01-60s/UDP-4ARM.md)
+and [`records/2026-12-01-60s/DPDK.md`](records/2026-12-01-60s/DPDK.md).
+
+### 30 minute soak
+
+288 B / 600K / 1800 s on the C++ DPDK arm: 1.08B messages, p50 **102.079 µs**,
+p99 **175.871 µs**, max **1.246 ms**, `warnings=0`; the client reports 0 NAKs,
+0 retransmits and 0 back-pressure; each member's archive wrote 380.4 GB and the
+leader never changed (`Cluster election count=1`). The round's two counter gaps
+are documented in [`records/2026-12-01-60s/SOAK.md`](records/2026-12-01-60s/SOAK.md):
+`Cluster Errors` was leader-only and driven by transient commit-position
+back-pressure (974,872 over 1800 s), and DPDK `Bytes received` stayed at zero;
+both are fixed after the round in deepmsg-cpp PR #86 and PR #87. The data here
+predates those fixes.
+
+### 2026-11-27 — 1M–2M sweep
+
+The earlier 10 s three-arm sweep (one cell per rate per arm, rotating order) put
+the sustained points at Java ≈ 1.43M, C++ ≈ 1.70M and Rust ≈ 1.95M msg/s on the
+c6 machines. It is a different session, window and media shape; see
+[`records/2026-11-27-1m-2m/README.md`](records/2026-11-27-1m-2m/README.md) for
+the cells, the cold-start evidence and the caveats that travel with them.
+
+> The machines are Spot: capacity changes at every boot. Compare relative
+> numbers within a session, and use the gate as that session's baseline. A
+> back-pressure cell's p50 is a backlog reading, not a service latency.
+
+### How to run — detailed steps
+
+Do not repeat the matrix by hand. The batch that produced the 2026-12-01 records
+is [`scripts/aeron/cluster/batch/`](scripts/aeron/cluster/batch/README.md): the
+gate, the UDP and DPDK matrices, the disk calibration and the 30 minute soak.
+The per-arm launch and translation notes are in
+[`scripts/aeron/cluster/java/README.md`](scripts/aeron/cluster/java/README.md),
+[`scripts/aeron/cluster/cpp/README.md`](scripts/aeron/cluster/cpp/README.md) and
+[`scripts/aeron/cluster/rust/README.md`](scripts/aeron/cluster/rust/README.md).
+The upstream remote-benchmark scenarios and the generic SSH runner are in
+[`scripts/aeron/README.md`](scripts/aeron/README.md).
+
+The round's own files, including `PREREG.md`, `RUN-INFO.md`, the CSVs and the
+selected evidence, are under
+[`records/2026-12-01-60s/`](records/2026-12-01-60s/README.md).
 
 ## Systems under test
 
@@ -95,6 +166,10 @@ similar to the Aeron's replay from a remote Archive.
 Please read the documentation in the `scripts/kafka` directory for more information.
 
 ## Remote benchmarks (multiple machines)
+
+> The deepmsg cluster batch and the step-by-step instructions for the results
+> above are in the sub-READMEs linked from "How to run — detailed steps". The
+> text below documents the upstream generic runner for the other scenarios.
 
 The `scripts` directory contains scripts to run the _remote benchmarks_, i.e. the benchmarks that involve multiple
 machines where one is the _client_ (the benchmarking harness) and the rest are the _server nodes_.
