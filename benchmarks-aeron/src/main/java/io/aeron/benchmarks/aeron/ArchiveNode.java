@@ -153,9 +153,15 @@ public final class ArchiveNode implements AutoCloseable, Runnable
             // is a client of rather than from an `ArchivingMediaDriver` this process may not own.
             final String aeronDirectoryName = server.aeronArchive.context().aeron()
                 .context().aeronDirectoryName();
-            final File archiveDir = null == server.archivingMediaDriver
-                ? new File(System.getProperty(ARCHIVE_DIR_PROP_NAME, aeronDirectoryName))
-                : server.archivingMediaDriver.archive.context().archiveDir();
+            final File archiveDir;
+            if (null == server.archivingMediaDriver)
+            {
+                archiveDir = new File(System.getProperty(ARCHIVE_DIR_PROP_NAME, aeronDirectoryName));
+            }
+            else
+            {
+                archiveDir = server.archivingMediaDriver.archive.context().archiveDir();
+            }
 
             AeronUtil.dumpArchiveErrors(archiveDir, outputDir.resolve(prefix + "archive-errors.txt"));
             AeronUtil.dumpAeronStats(
