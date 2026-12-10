@@ -55,7 +55,28 @@ jobs:
         with:
           cache-provider: basic
       - name: Build with Gradle
-        run: ./gradlew
+        shell: bash
+        run: |
+          set -o pipefail
+
+          # Maven Central rate-limits GitHub's shared runner addresses. The
+          # 2026-12-09 nightly died resolving `aeron-samples:1.54.2` with HTTP
+          # 429 (and six more artifacts the same way) while the other two JDKs
+          # of the same matrix were served. Retry that failure, and only that
+          # one, so a genuine test failure is never re-run into a green.
+          log="$RUNNER_TEMP/gradle-build.log"
+          for attempt in 1 2 3 4 5; do
+            if ./gradlew 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if ! grep -qE 'Received status code (429|500|502|503|504)|Too Many Requests|Could not GET' "$log"; then
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "Dependency resolution was rate-limited (attempt ${attempt}); retrying in ${delay}s" >&2
+            sleep "$delay"
+          done
+          exit 1
       - name: Copy test logs
         id: copy_test_logs
         if: failure()
